@@ -65,7 +65,8 @@ class Settings(BaseSettings):
     # Server
     host: str = "0.0.0.0"
     port: int = 8000
-    rate_limit_per_minute: int = 100
+    rate_limit_per_minute: int = Field(default=100, ge=1)
+    expensive_request_limit_per_minute: int = Field(default=20, ge=1)
 
     # LLM Configuration
     openai_api_key: str = Field(default="", description="OpenAI API key (required)")
@@ -114,13 +115,26 @@ class Settings(BaseSettings):
     repo_branch: str = Field(default="", description="Current branch name")
 
     # Security
+    api_access_token: str = Field(default="", repr=False, description="Single-owner API bearer token")
+    repo_allowed_roots: str = Field(default="", description="Comma-separated permitted local repository roots")
+    generated_tool_execution_enabled: bool = False
+    generated_tool_image: str = "ghostfolio-generated-tools:local"
+
+    @field_validator("api_access_token")
+    @classmethod
+    def _validate_access_token(cls, value: str) -> str:
+        value = value.strip()
+        if value and len(value) < 32:
+            raise ValueError("API_ACCESS_TOKEN must contain at least 32 characters")
+        return value
+
     secret_key: str = Field(default="change-me-in-production", description="Secret key for sessions")
     cors_origins: str = Field(
         default="http://localhost:3000,http://localhost:5173,http://localhost:8501",
         description="Comma-separated CORS origins. For Railway, add your frontend URL.",
     )
     cors_origin_regex: str | None = Field(
-        default="https://.*\\.up\\.railway\\.app",
+        default=None,
         description="Regex for dynamic origins (e.g. Railway). Set empty to disable.",
     )
 

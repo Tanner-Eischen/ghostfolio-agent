@@ -18,7 +18,7 @@ class TestVerificationPipeline:
     @pytest.fixture
     def pipeline(self) -> VerificationPipeline:
         """Create a VerificationPipeline instance."""
-        return VerificationPipeline()
+        return VerificationPipeline(config={"hitl_enabled": True})
 
     @pytest.fixture
     def strict_pipeline(self) -> VerificationPipeline:

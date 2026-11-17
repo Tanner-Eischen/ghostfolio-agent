@@ -432,3 +432,33 @@ This keeps the file lean while preserving institutional knowledge.
 **Follow-ups**
 -
 ```
+# 2026-11-16: Security and correctness audit regressions
+
+- Added single-owner API authentication, explicit local repository permissions, safe chat rendering, and opt-in Docker isolation for generated tools.
+- Removed live-to-mock fallback and shared-holding mutation; account totals now use account-scoped positions.
+- Consolidated chat state and added real LangGraph tests. Coordination must survive agent replacement, not just multiple calls on one instance.
+- Verification must never use the answer as its own evidence. Preserve signed units, apply saved settings to execution, and retain warnings in persisted history and API contracts.
+- Added frontend regression tests and CI execution; do not infer behavioral correctness from a successful build alone.
+- Verification uses offline provider transports, local fake models, temporary storage, and simulated DOM tests. Docker integration has explicit availability checks and is mandatory in its dedicated CI job; real provider/deployment acceptance remains separate.
+- Suggested repository-rule addition: require an unauthenticated-access test for private API routes and a current-turn/state-replacement regression for changes to chat persistence.
+
+## 2026-11-16: Outcome evaluation and reproducible experiments
+
+- Empty criterion lists must fail validation and execution. Positive examples are insufficient: mutate correct outputs and demonstrate that graders reject wrong totals, accounts, signs, inventories, and fabricated outage prices.
+- Missing independent verification is unmeasured, not a passed check. Historical user feedback remains a separate signal from objective benchmark correctness.
+- Keep reference answers outside the agent input boundary, isolate every trial/session, and preserve context only within a multi-turn scenario. Final displayed JSON must match the graded outcome.
+- Hash the exact dataset bytes parsed, rather than reading again later for a fingerprint. Check for source/data edits during a run, record dirty source hashes, and refuse to overwrite previous evidence.
+- Pair identical scenario/repetition records and resample scenario families for uncertainty. Repeated deterministic policy trials do not measure LLM variability.
+- Publish offline demonstrations as harness validation, not model improvement. The initial public holdout was inspected during implementation; it is not a blind independent evaluation.
+- Verification includes deterministic local adapters, fake-model real LangGraph tests, CLI subprocesses, full backend tests, and lint. Paid model runs remain an explicit opt-in; no real model calls were needed for this implementation.
+
+## 2026-11-16: Real-model free-route validation
+
+- Use the explicitly authorized provider key in the controller environment only. Pin a named free route/provider, disable fallbacks/plugins, and verify actual zero-cost/non-BYOK completion receipts. Missing duplicate metadata is unmeasured; it cannot override complete primary evidence or be fabricated as a second confirmation.
+- Availability and forced-tool-choice support must be probed, not inferred from a catalog parameter list. Preserve policy/capability rejections separately from model-quality measurements.
+- Flush trials incrementally and retain fatal/partial evidence. Save observable tool arguments on failures; final-answer-only traces concealed the string-None aggregate loop.
+- An explicit no-argument aggregate tool plus rejecting answer-schema placeholders prevents an invalid account string from being silently mapped to the whole portfolio. Structured validation feedback lets the model repair the answer.
+- Judge financial task correctness against independent truth. Correct extra summary facts, dimensionless percentages without currency, valid alternative tool paths, and cached evidence in immutable conversations must not become false model failures. Measure output minimality separately; wrong facts and missing monetary units still fail.
+- Preserve v1 outputs and record regrading as a separate no-new-inference artifact. Apply revised criteria equally to both arms and never describe a rubric correction as a model improvement.
+- The final repeated development run passed 24/24 per arm on the corrected harness; zero observed success-rate difference is reported candidly. All 138 accepted completions reported zero cost and no BYOK. Full backend validation passed 745 tests with six environment-dependent skips.
+- Reserved validation then passed 8/8 per arm without additional tuning. Combined final evidence is 64 trials and 185 accepted completions, all reporting zero cost/non-BYOK; the recorded output scan found no credential value.

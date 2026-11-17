@@ -1,0 +1,7 @@
+# Build explicitly: docker build -f Dockerfile.generated-tool -t ghostfolio-generated-tools:local .
+FROM python:3.12-slim
+RUN pip install --no-cache-dir langchain-core==1.8.1 pydantic==2.14.3
+COPY src/tools/sandbox_runner.py /runner.py
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+USER 65534:65534
+ENTRYPOINT ["python", "-I", "/runner.py"]

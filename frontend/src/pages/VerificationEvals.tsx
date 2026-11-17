@@ -6,8 +6,6 @@ import type { VerificationConfig, EvalCase, EvalResult, EvalSummary, EvalCriteri
 
 // Configurable constants
 const SAVED_INDICATOR_DURATION_MS = 2000;
-const POLLING_MAX_ATTEMPTS = 30;
-const POLLING_INTERVAL_MS = 1000;
 
 const defaultConfig: VerificationConfig = {
   fact_checking: true,
@@ -23,7 +21,7 @@ const emptySummary: EvalSummary = {
   failed: 0,
   pass_rate: 0,
   avg_latency_ms: 0,
-  hallucination_rate: 0,
+  hallucination_rate: null,
 };
 
 // Check type descriptions for legend
@@ -167,7 +165,7 @@ function EvalResultCard({ result, testCase }: { result: EvalResult | undefined; 
               {result.confidence !== undefined && (
                 <span className="hidden sm:flex items-center gap-1">
                   <span className="material-symbols-outlined text-sm">speed</span>
-                  {result.confidence.toFixed(1)}%
+                  {result.confidence == null ? 'Confidence not scored' : `${result.confidence.toFixed(1)}%`}
                 </span>
               )}
               <span>{result.duration_ms}ms</span>
@@ -446,7 +444,6 @@ export function VerificationEvals() {
 
   // Refs for cleanup and mounted state tracking
   const mountedRef = useRef(true);
-  const pollingRef = useRef<boolean>(false);
   const configAbortControllerRef = useRef<AbortController | null>(null);
   const dataAbortControllerRef = useRef<AbortController | null>(null);
 
@@ -560,40 +557,18 @@ export function VerificationEvals() {
   const handleRunAll = async () => {
     setRunning(true);
     setRunError(null);
-    pollingRef.current = true;
 
     try {
       // Pass current verification config to eval run
       await evalsApi.runAll(config);
 
-      // Poll for results (evals run async)
-      let attempts = 0;
-      while (attempts < POLLING_MAX_ATTEMPTS && pollingRef.current && mountedRef.current) {
-        await new Promise(r => setTimeout(r, POLLING_INTERVAL_MS));
-
-        // Check if still mounted before proceeding
-        if (!mountedRef.current) break;
-
-        try {
-          const resultsData = await evalsApi.getResults();
-          if (resultsData.results.length > 0) {
-            if (mountedRef.current) {
-              setResults(resultsData.results);
-              setSummary(resultsData.summary);
-              setHasRun(true);
-            }
-            break;
-          }
-        } catch (pollError) {
-          // Continue polling on transient errors
-          console.warn('Polling attempt failed:', pollError);
-        }
-        attempts++;
-      }
-
-      // If we exhausted attempts without results, show error
-      if (attempts >= POLLING_MAX_ATTEMPTS && mountedRef.current) {
-        setRunError('Evaluation timed out. Please try again or check backend logs.');
+      // The endpoint completes the run before responding.
+      if (!mountedRef.current) return;
+      const resultsData = await evalsApi.getResults();
+      if (mountedRef.current) {
+        setResults(resultsData.results);
+        setSummary(resultsData.summary);
+        setHasRun(true);
       }
     } catch (error) {
       if (mountedRef.current) {
@@ -604,16 +579,9 @@ export function VerificationEvals() {
       if (mountedRef.current) {
         setRunning(false);
       }
-      pollingRef.current = false;
     }
   };
 
-  // Cancel polling if component unmounts during run
-  useEffect(() => {
-    return () => {
-      pollingRef.current = false;
-    };
-  }, []);
 
   // Memoized computed values for performance
   const categories = useMemo(() =>
@@ -883,10 +851,10 @@ export function VerificationEvals() {
                   <span className="material-symbols-outlined text-amber-400 text-lg">psychology_alt</span>
                 </div>
                 <div className="text-2xl font-bold text-white">
-                  {hasRun ? `${summary.hallucination_rate}%` : '-'}
+                  {hasRun ? summary.hallucination_rate == null ? 'Not measured' : `${summary.hallucination_rate}%` : '-'}
                 </div>
                 <div className="text-[10px] text-amber-400">
-                  {hasRun ? 'Low risk' : 'Run evals to detect'}
+                  {hasRun ? summary.hallucination_rate == null ? 'No measurement available' : 'Observed rate' : 'Run evals to detect'}
                 </div>
               </div>
 

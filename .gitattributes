@@ -1,0 +1,9 @@
+# Comparison evidence is hashed as exact bytes. Never translate line endings.
+/docs/evaluations/** -text whitespace=cr-at-eol
+/evals/benchmark/data/*.json -text whitespace=cr-at-eol
+/evals/benchmark/configs/*.json -text whitespace=cr-at-eol
+
+# Keep generated evidence available while making code reviews easier to scan.
+/docs/evaluations/**/*.json linguist-generated=true
+/docs/evaluations/**/*.jsonl linguist-generated=true
+/docs/evaluations/**/REPORT.md linguist-generated=true

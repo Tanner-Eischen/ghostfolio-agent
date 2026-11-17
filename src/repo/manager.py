@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 
 from pydantic import BaseModel, Field
 
+from src.utils.config import get_settings
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -228,43 +229,32 @@ class RepoManager:
         return self._validate_local_path(source)
 
     def _validate_local_path(self, path: str) -> tuple[bool, str, Optional[str]]:
-        """Validate a local filesystem path.
-
-        Security checks:
-        - Path traversal prevention
-        - Sensitive directory blocking
-        - Path existence and accessibility
-        """
-        path = path.strip()
-
-        # Normalize path
+        """Allow actual repositories only below administrator-configured roots."""
+        configured = getattr(get_settings(), "repo_allowed_roots", "")
+        if not configured.strip():
+            return False, "Local repository access is disabled; configure REPO_ALLOWED_ROOTS", None
         try:
-            resolved = Path(path).resolve()
-        except Exception as e:
-            return False, f"Invalid path format: {e}", None
-
-        path_str = str(resolved)
-
-        # Check for path traversal patterns
-        for pattern in PATH_TRAVERSAL_PATTERNS:
-            if re.search(pattern, path_str, re.IGNORECASE):
-                return False, "Path traversal detected - access denied", None
-
-        # Block sensitive paths (case-insensitive on Windows)
-        for sensitive in SENSITIVE_PATHS:
-            if path_str.lower().startswith(sensitive.lower()):
-                return False, f"Access to system directories is not allowed", None
-
-        # Check path exists and is a directory (path is resolved on the server)
-        if not resolved.exists():
-            return False, (
-                "That path does not exist on this machine. "
-                "Local paths are checked where the backend runs—use a path that exists there, or connect with a Git URL instead (e.g. https://github.com/user/repo.git)."
-            ), None
-
-        if not resolved.is_dir():
-            return False, f"Path is not a directory: {path}", None
-
+            resolved = Path(path.strip()).resolve(strict=True)
+            if not resolved.is_dir() or resolved == Path(resolved.anchor):
+                return False, "A repository directory is required; filesystem roots are forbidden", None
+            roots = [Path(root.strip()).resolve(strict=True) for root in configured.split(",") if root.strip()]
+            if any(root == Path(root.anchor) for root in roots):
+                return False, "REPO_ALLOWED_ROOTS cannot contain a filesystem root", None
+            if not any(resolved.is_relative_to(root) for root in roots):
+                return False, "Repository is outside REPO_ALLOWED_ROOTS", None
+            git_marker = resolved / ".git"
+            if git_marker.is_symlink() or not (git_marker.is_dir() or git_marker.is_file()):
+                return False, "Local path must be a Git repository", None
+            check = subprocess.run(
+                [_get_git_exe(), "-C", str(resolved), "rev-parse", "--is-inside-work-tree"],
+                capture_output=True, text=True, timeout=5, check=False,
+            )
+            if check.returncode != 0 or check.stdout.strip() != "true":
+                return False, "Local path must be a valid Git working tree", None
+        except subprocess.TimeoutExpired:
+            return False, "Git repository validation timed out", None
+        except (OSError, ValueError):
+            return False, "Local repository path or configured root does not exist", None
         return True, "", "local"
 
     def _extract_repo_name(self, source: str) -> str:
@@ -512,8 +502,14 @@ class RepoManager:
         connection = self._connections.get(repo_id)
         if connection:
             path = Path(connection.path)
-            if path.exists():
-                return path
+            if connection.is_local:
+                if self._validate_local_path(str(path))[0]:
+                    return path.resolve()
+            elif path.exists() and not path.is_symlink():
+                resolved = path.resolve()
+                root = self.repos_dir.resolve()
+                if resolved != root and resolved.is_relative_to(root):
+                    return resolved
         return None
 
     def disconnect(self, repo_id: str) -> bool:

@@ -456,7 +456,7 @@ export function AgentChat() {
           ...tc,
           result: response.tool_outputs?.[idx],
         })),
-        confidence: response.confidence,
+        confidence: response.confidence ?? undefined,
         verificationPassed: response.verification_passed,
       };
 

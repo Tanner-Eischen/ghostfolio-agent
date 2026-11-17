@@ -1,0 +1,95 @@
+{
+  "scope": "Synthetic diagnostic and availability evidence; not final benchmark rankings",
+  "comparisons": [
+    {
+      "directory": "openrouter-availability-pilot-v3-2026-11-16",
+      "trials": 4,
+      "results": {
+        "baseline": {
+          "trials": 2,
+          "passed": 0,
+          "failed": 2,
+          "infrastructure_errors": 2
+        },
+        "candidate": {
+          "trials": 2,
+          "passed": 2,
+          "failed": 0,
+          "infrastructure_errors": 0
+        }
+      }
+    },
+    {
+      "directory": "openrouter-nano-pilot-2026-11-16",
+      "trials": 4,
+      "results": {
+        "baseline": {
+          "trials": 2,
+          "passed": 0,
+          "failed": 2,
+          "infrastructure_errors": 2
+        },
+        "candidate": {
+          "trials": 2,
+          "passed": 2,
+          "failed": 0,
+          "infrastructure_errors": 0
+        }
+      }
+    },
+    {
+      "directory": "openrouter-aggregate-diagnostic-2026-11-16",
+      "trials": 2,
+      "results": {
+        "baseline": {
+          "trials": 1,
+          "passed": 0,
+          "failed": 1,
+          "infrastructure_errors": 0
+        },
+        "candidate": {
+          "trials": 1,
+          "passed": 0,
+          "failed": 1,
+          "infrastructure_errors": 1
+        }
+      }
+    },
+    {
+      "directory": "openrouter-aggregate-v3-2026-11-16",
+      "trials": 2,
+      "results": {
+        "baseline": {
+          "trials": 1,
+          "passed": 0,
+          "failed": 1,
+          "infrastructure_errors": 0
+        },
+        "candidate": {
+          "trials": 1,
+          "passed": 0,
+          "failed": 1,
+          "infrastructure_errors": 0
+        }
+      }
+    },
+    {
+      "directory": "openrouter-aggregate-validated-2026-11-16",
+      "trials": 2,
+      "results": {
+        "baseline": {
+          "trials": 1,
+          "passed": 1,
+          "failed": 0,
+          "infrastructure_errors": 0
+        },
+        "candidate": {
+          "trials": 1,
+          "passed": 1,
+          "failed": 0,
+          "infrastructure_errors": 0
+        }
+      }
+    }
+  ]
+}

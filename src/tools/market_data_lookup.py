@@ -34,6 +34,7 @@ class MarketDataLookupInput(BaseModel):
 class MarketDataPoint(BaseModel):
     """Market data for a single symbol."""
 
+    is_mock: bool = Field(default=False, description="True means synthetic demo data, not a live quote")
     symbol: str = Field(description="Asset symbol (e.g., AAPL, BTC)")
     name: str = Field(description="Full name of the asset")
     price: float = Field(description="Current price")
@@ -49,6 +50,7 @@ class MarketDataPoint(BaseModel):
 class MarketDataLookupResult(BaseModel):
     """Result of market data lookup."""
 
+    errors: dict[str, str] = Field(default_factory=dict, description="Unavailable symbols and failure reasons")
     data: list[MarketDataPoint] = Field(description="Market data for requested symbols")
     total_symbols: int = Field(description="Total number of symbols requested")
     successful_lookups: int = Field(description="Number of successful lookups")
@@ -135,6 +137,7 @@ def filter_data_point(
     """
     # Always include these base fields
     result = {
+        "is_mock": data_point.get("is_mock", False),
         "symbol": data_point.get("symbol"),
         "name": data_point.get("name"),
         "price": data_point.get("price"),
@@ -236,6 +239,7 @@ async def market_data_lookup(
     data_points: list[dict[str, Any]] = []
     sources_used: set[str] = set()
     max_data_age = 0
+    errors: dict[str, str] = {}
 
     # Fetch crypto data from CoinGecko
     if crypto_symbols:
@@ -262,12 +266,20 @@ async def market_data_lookup(
                     coin_id = SYMBOL_TO_ID.get(symbol, symbol.lower())
                     if coin_id in raw_data:
                         coin_data = raw_data[coin_id]
+                        percent_change = coin_data.get("usd_24h_change")
+                        price = coin_data["usd"]
+                        absolute_change = (
+                            price - price / (1 + percent_change / 100)
+                            if isinstance(percent_change, (int, float)) and percent_change > -100
+                            else None
+                        )
                         data_points.append({
+                            "is_mock": price_data.get("is_mock", False),
                             "symbol": symbol,
                             "name": symbol.title(),  # CoinGecko simple price doesn't include name
-                            "price": coin_data.get("usd", 0),
-                            "change_24h": coin_data.get("usd_24h_change"),
-                            "change_percent": coin_data.get("usd_24h_change"),
+                            "price": price,
+                            "change_24h": absolute_change,
+                            "change_percent": percent_change,
                             "market_cap": coin_data.get("usd_market_cap"),
                             "volume": coin_data.get("usd_24h_vol"),
                             "currency": "USD",
@@ -280,6 +292,7 @@ async def market_data_lookup(
 
         except Exception as e:
             logger.error(f"CoinGecko lookup failed: {e}")
+            errors.update({symbol: "CoinGecko data unavailable" for symbol in crypto_symbols})
             # Don't fail the entire request - continue with stocks
 
     # Fetch stock data from Yahoo Finance
@@ -293,6 +306,7 @@ async def market_data_lookup(
                     max_data_age = max(max_data_age, data_age)
 
                     data_points.append({
+                        "is_mock": quote.get("is_mock", False),
                         "symbol": quote.get("symbol"),
                         "name": quote.get("name", quote.get("symbol")),
                         "price": quote.get("price", 0),
@@ -310,6 +324,7 @@ async def market_data_lookup(
 
         except Exception as e:
             logger.error(f"Yahoo Finance lookup failed: {e}")
+            errors.update({symbol: "Yahoo Finance data unavailable" for symbol in stock_symbols})
             # Don't fail the entire request
 
     # Apply metrics filtering
@@ -323,7 +338,11 @@ async def market_data_lookup(
         except Exception as e:
             logger.warning(f"Failed to create MarketDataPoint for {point.get('symbol')}: {e}")
 
+    for symbol in symbols:
+        if not any(point.symbol == symbol for point in market_data):
+            errors.setdefault(symbol, "No quote returned by provider")
     result = MarketDataLookupResult(
+        errors=errors,
         data=market_data,
         total_symbols=total_symbols,
         successful_lookups=len(market_data),

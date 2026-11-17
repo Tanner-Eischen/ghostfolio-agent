@@ -1,3 +1,5 @@
+import { getAccessToken, setAccessToken } from './auth';
+
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 interface ApiOptions {
@@ -5,16 +7,19 @@ interface ApiOptions {
   body?: unknown;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  accessToken?: string;
 }
 
 async function fetchApi<T>(endpoint: string, options: ApiOptions = {}): Promise<T> {
   const { method = 'GET', body, headers = {}, signal } = options;
+  const accessToken = endpoint === '/health' ? '' : options.accessToken ?? getAccessToken();
 
   const config: RequestInit = {
     method,
     headers: {
       'Content-Type': 'application/json',
       ...headers,
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     },
     signal,
   };
@@ -26,6 +31,10 @@ async function fetchApi<T>(endpoint: string, options: ApiOptions = {}): Promise<
   const response = await fetch(`${API_BASE_URL}${endpoint}`, config);
 
   if (!response.ok) {
+    // An old request must not sign out a newly authenticated session.
+    if (response.status === 401 && accessToken && getAccessToken() === accessToken) {
+      setAccessToken('');
+    }
     const text = await response.text();
     let detail: string | undefined;
     try {
@@ -47,6 +56,10 @@ async function fetchApi<T>(endpoint: string, options: ApiOptions = {}): Promise<
 
   return response.json();
 }
+
+export const authApi = {
+  verify: (accessToken: string) => fetchApi<{ authenticated: boolean }>('/auth/session', { accessToken }),
+};
 
 // Health API
 export interface HealthResponse {
@@ -76,7 +89,7 @@ export interface ChatRequest {
 
 export interface ChatResponse {
   response: string;
-  confidence: number;
+  confidence: number | null;
   confidence_level: string;
   tool_calls: Array<{
     name: string;
@@ -87,6 +100,7 @@ export interface ChatResponse {
   session_id: string;
   verification_passed: boolean;
   requires_escalation: boolean;
+  escalation_triggers?: string[];
   processing_time_ms: number;
   /** LangSmith run ID; use as message_id when submitting feedback so it attaches to the trace */
   run_id?: string | null;
@@ -131,12 +145,18 @@ export interface SessionHistory {
   messages: Array<{
     role: 'user' | 'assistant';
     content: string;
+    confidence?: number | null;
+    verification_passed?: boolean;
+    requires_escalation?: boolean;
+    escalation_triggers?: string[];
+    run_id?: string | null;
+    tool_calls?: ChatResponse['tool_calls'];
   }>;
 }
 
 export const sessionsApi = {
   list: () => fetchApi<{ sessions: SessionSummary[] }>('/sessions'),
-  get: (sessionId: string) => fetchApi<SessionHistory>(`/sessions/${sessionId}`),
+  get: (sessionId: string, signal?: AbortSignal) => fetchApi<SessionHistory>(`/sessions/${encodeURIComponent(sessionId)}`, { signal }),
   clear: (sessionId: string) => fetchApi<{ cleared: boolean }>(`/sessions/${sessionId}`, { method: 'DELETE' }),
 };
 
@@ -438,7 +458,7 @@ export interface EvalResult {
   tool_calls?: string[];
   tool_call_details?: ToolCallDetail[];
   tool_outputs?: unknown[];
-  confidence?: number;
+  confidence?: number | null;
   criteria_results?: EvalCriterionResult[];
 }
 
@@ -448,13 +468,13 @@ export interface EvalSummary {
   failed: number;
   pass_rate: number;
   avg_latency_ms: number;
-  hallucination_rate: number;
+  hallucination_rate: number | null;
 }
 
 export const evalsApi = {
   getCases: () => fetchApi<EvalCase[]>('/evals/cases'),
   runAll: (config?: Partial<VerificationConfig>) =>
-    fetchApi<{ run_id: string }>('/evals/run', {
+    fetchApi<{ run_id: string; status: 'completed' }>('/evals/run', {
       method: 'POST',
       body: config ? { config } : {},
     }),

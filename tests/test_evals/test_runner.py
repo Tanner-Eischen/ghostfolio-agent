@@ -6,24 +6,19 @@ Tests the MVP eval runner:
 - Report generation
 """
 
-import json
-import pytest
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
-sys_path = Path(__file__).parent.parent.parent
-import sys
-sys.path.insert(0, str(sys_path))
+import pytest
 
 from evals.run_evals import (
     EvalCase,
     EvalCriterion,
-    EvalResult,
     EvalReport,
+    EvalResult,
     evaluate_criterion,
     load_eval_cases,
-    validate_eval_cases,
     run_single_eval,
+    validate_eval_cases,
 )
 
 
@@ -213,14 +208,14 @@ class TestValidateEvalCases:
         assert any("input" in e.lower() for e in errors)
 
     def test_validate_empty_criteria(self):
-        """Edge cases may intentionally omit tool and output criteria."""
+        """An ungraded case must never be counted as a successful benchmark."""
         eval_cases = [
             EvalCase(id="NO-CRITERIA", category="mvp", input="Test", criteria=[]),
         ]
 
         errors = validate_eval_cases(eval_cases)
 
-        assert errors == []
+        assert any("criterion" in error for error in errors)
 
     def test_validate_invalid_check_type(self):
         """Test detection of invalid check_type."""

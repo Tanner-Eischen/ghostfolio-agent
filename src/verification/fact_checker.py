@@ -7,7 +7,7 @@ Cross-references agent claims against:
 """
 
 import re
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -42,7 +42,7 @@ class FactChecker:
     """Cross-reference claims against data sources."""
 
     # Patterns for extracting claims
-    NUMBER_PATTERN = r'\$?([\d,]+(?:\.\d+)?)\%?'
+    NUMBER_PATTERN = r'(?<![\w.])([+\-]?(?:\d[\d,]*(?:\.\d+)?|\.\d+))\%?'
     DATE_PATTERN = r'\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4}'
 
     # Keywords that indicate factual claims
@@ -75,7 +75,8 @@ class FactChecker:
             FactCheckResult with verification details
         """
         # Extract numbers from the claim
-        claimed_numbers = self._extract_numbers(claim)
+        quantities = self._extract_quantities(claim)
+        claimed_numbers = [value for value, _unit in quantities]
 
         if not claimed_numbers:
             # No numerical claims to verify
@@ -91,13 +92,16 @@ class FactChecker:
         # Extract all numbers from source data
         source_numbers = set()
         self._extract_numbers_from_data(source_data, source_numbers)
+        source_percentages: set[float] = set()
+        self._extract_percentage_values(source_data, source_percentages)
 
         # Check each claimed number
         inaccurate_numbers = []
         accurate_numbers = []
 
-        for num in claimed_numbers:
-            is_found = self._is_number_in_source(num, source_numbers)
+        for num, unit in quantities:
+            candidates = source_percentages if unit == "percent" else source_numbers
+            is_found = self._is_number_in_source(num, candidates)
             if is_found:
                 accurate_numbers.append(num)
             else:
@@ -120,7 +124,7 @@ class FactChecker:
 
         return FactCheckResult(
             claim=claim,
-            is_accurate=accuracy_ratio >= 0.8,  # 80% accuracy threshold
+            is_accurate=False,  # One contradictory amount must not be hidden by other matches.
             confidence=confidence,
             explanation=f"{len(accurate_numbers)}/{len(claimed_numbers)} values verified. "
                        f"Unverified: {inaccurate_numbers}",
@@ -204,24 +208,28 @@ class FactChecker:
         # Extract all numbers from source data for verification
         source_numbers = set()
         self._extract_numbers_from_data(source_data, source_numbers)
+        source_percentages: set[float] = set()
+        self._extract_percentage_values(source_data, source_percentages)
 
         # Find all numerical claims in response
-        response_numbers = self._extract_numbers(response)
+        quantities = self._extract_quantities(response)
+        response_numbers = [value for value, _unit in quantities]
 
         # Check which numbers are grounded in source data
         verified_count = 0
         unverified_claims = []
 
-        for num in response_numbers:
-            if self._is_number_in_source(num, source_numbers):
+        for num, unit in quantities:
+            candidates = source_percentages if unit == "percent" else source_numbers
+            if self._is_number_in_source(num, candidates):
                 verified_count += 1
-            elif num > 100:  # Only flag significant numbers
+            elif abs(num) > 100:  # Only flag significant numbers
                 # Find the context of this number
                 context = self._get_number_context(response, num)
                 unverified_claims.append(f"Unverified: {num} ({context})")
 
         # Calculate accuracy score
-        total_significant = sum(1 for n in response_numbers if n > 100)
+        total_significant = sum(1 for n in response_numbers if abs(n) > 100)
         if total_significant == 0:
             accuracy_score = 100.0  # No significant numbers to verify
         else:
@@ -345,15 +353,64 @@ class FactChecker:
         Returns:
             List of numbers found
         """
-        matches = re.findall(self.NUMBER_PATTERN, text)
-        numbers = []
-        for match in matches:
-            try:
-                num = float(match.replace(',', ''))
-                numbers.append(num)
-            except ValueError:
-                continue
-        return numbers
+        return [value for value, _unit in self._extract_quantities(text)]
+
+    def _extract_quantities(self, text: str) -> list[tuple[float, str]]:
+        """Keep explicit percentage units separate from amounts and raw numbers.
+
+        Parentheses remain punctuation: ``60% ($60,000)`` is an explanatory
+        positive amount, not an accounting loss. Only explicit signs change sign.
+        """
+        normalized = text.replace("\u2212", "-")
+        # A stated score's conventional 100-point scale is not a portfolio value.
+        normalized = re.sub(
+            r"(score(?: of| is|:)?\s*[+-]?\d+(?:\.\d+)?)(?:\s+out of\s+|\s*/\s*)100\b",
+            r"\1", normalized, flags=re.IGNORECASE,
+        )
+        pattern = (
+            r"(?<![\w.])(?P<currency>[+-]?\s*[$€£]\s*)?"
+            r"(?P<number>[+-]?(?:\d[\d,]*(?:\.\d+)?|\.\d+))"
+            r"(?P<percent>\s*(?:%|percent\b))?"
+        )
+        quantities = []
+        for match in re.finditer(pattern, normalized, flags=re.IGNORECASE):
+            value = float(match["number"].replace(",", ""))
+            if match["currency"] and match["currency"].lstrip().startswith("-"):
+                value = -abs(value)
+            unit = "currency" if match["currency"] else "percent" if match["percent"] else "number"
+            quantities.append((value, unit))
+        return quantities
+
+    def _extract_percentage_values(
+        self, data: Any, percentages: set[float], depth: int = 0,
+    ) -> None:
+        """Normalize only fields whose contracts specify ratios or percentages.
+
+        Ordinary values, quantities, and prices must never become percentages
+        merely because multiplying them by 100 would match a claim.
+        """
+        if depth > 6:
+            return
+        fractional_fields = {
+            "relativechange", "annualizedreturn", "netperformanceinpercentage",
+            "netperformanceinpercentagewithcurrencyeffect",
+            "grossperformanceinpercentage", "grossperformanceinpercentagewithcurrencyeffect",
+        }
+        if isinstance(data, dict):
+            for key, value in data.items():
+                if key.startswith("_") or key in {"timestamp", "date", "id", "symbol", "name"}:
+                    continue
+                field = re.sub(r"[^a-z]", "", key.lower())
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    if field in fractional_fields:
+                        percentages.add(float(value) * 100)
+                    elif "percent" in field or field.endswith("pct") or field in {"singleassetmax", "return"}:
+                        percentages.add(float(value))
+                else:
+                    self._extract_percentage_values(value, percentages, depth + 1)
+        elif isinstance(data, list):
+            for item in data:
+                self._extract_percentage_values(item, percentages, depth + 1)
 
     def _extract_numbers_from_data(
         self,

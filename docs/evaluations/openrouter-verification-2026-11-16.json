@@ -1,0 +1,30 @@
+{
+  "reports": [
+    {
+      "split": "development",
+      "trials": 48,
+      "baseline_passed": 24,
+      "candidate_passed": 24,
+      "verified_completions": 138,
+      "cost_usd": 0.0,
+      "source_fingerprint_matches": true,
+      "actual_model_ids": [
+        "nvidia/nemotron-3.5-super-vl:free"
+      ]
+    },
+    {
+      "split": "holdout",
+      "trials": 16,
+      "baseline_passed": 8,
+      "candidate_passed": 8,
+      "verified_completions": 47,
+      "cost_usd": 0.0,
+      "source_fingerprint_matches": true,
+      "actual_model_ids": [
+        "nvidia/nemotron-3.5-super-vl:free"
+      ]
+    }
+  ],
+  "credential_scan_files": 67,
+  "credential_value_found_in_outputs": false
+}

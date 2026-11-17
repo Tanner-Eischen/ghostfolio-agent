@@ -4,6 +4,28 @@ import pytest
 
 
 @pytest.fixture
+def api_credentials(monkeypatch):
+    """Authenticate ordinary endpoint tests; security tests use raw clients."""
+    from src.utils.config import Settings
+
+    token = "test-owner-token-for-offline-tests-123456789"
+    settings = Settings(api_access_token=token, rate_limit_per_minute=10000,
+                        expensive_request_limit_per_minute=10000)
+    monkeypatch.setattr("src.api.security.get_settings", lambda: settings)
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture(autouse=True)
+def isolated_persistence(tmp_path, monkeypatch):
+    """Keep tests from sharing or overwriting an owner's saved conversations/config."""
+    from src.utils import config_store, session_store, usage_tracker
+
+    monkeypatch.setattr(config_store, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(session_store, "SESSIONS_DIR", tmp_path / "sessions")
+    monkeypatch.setattr(usage_tracker, "USAGE_LOG_FILE", tmp_path / "usage.json")
+
+
+@pytest.fixture
 def mock_settings():
     """Provide mock settings for testing."""
     from src.utils.config import Settings

@@ -1,7 +1,7 @@
 """CoinGecko API Client for cryptocurrency market data."""
 
-import asyncio
-from datetime import datetime, timedelta
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -114,7 +114,7 @@ class CoinGeckoClient:
     BASE_URL = "https://api.coingecko.com/api/v3"
     PRO_BASE_URL = "https://pro-api.coingecko.com/api/v3"
 
-    def __init__(self, api_key: str | None = None, use_mock: bool = False) -> None:
+    def __init__(self, api_key: str | None = None, use_mock: bool | None = None) -> None:
         """Initialize CoinGecko client.
 
         Args:
@@ -123,7 +123,7 @@ class CoinGeckoClient:
         """
         settings = get_settings()
         self._api_key = api_key or settings.coingecko_api_key
-        self._use_mock = use_mock or settings.use_mock_data
+        self._use_mock = settings.use_mock_data if use_mock is None else use_mock
         self._cache = get_cache()
 
         # Use Pro URL if API key is provided
@@ -145,6 +145,14 @@ class CoinGeckoClient:
         )
 
         logger.info(f"CoinGeckoClient initialized (mock={self._use_mock}, pro={bool(self._api_key)})")
+
+    @staticmethod
+    def _refresh_age(data: dict[str, Any]) -> dict[str, Any]:
+        result = deepcopy(data)
+        if result.get("last_updated") and not result.get("is_mock"):
+            observed = datetime.fromisoformat(result["last_updated"].replace("Z", "+00:00"))
+            result["data_age_seconds"] = max(0, int((datetime.now(timezone.utc) - observed).total_seconds()))
+        return result
 
     def _get_symbol_id(self, symbol: str) -> str:
         """Convert symbol to CoinGecko ID.
@@ -192,11 +200,11 @@ class CoinGeckoClient:
             return self._get_mock_prices(coin_ids, vs_currency)
 
         # Check cache
-        cache_key = f"coingecko:prices:{','.join(sorted(coin_ids))}:{vs_currency}"
+        cache_key = f"coingecko:prices:{','.join(sorted(coin_ids))}:{vs_currency}:{include_market_cap}:{include_24hr_vol}:{include_24hr_change}"
         cached = self._cache.get(cache_key)
         if cached:
             logger.debug(f"Returning cached prices for {coin_ids}")
-            return cached
+            return self._refresh_age(cached)
 
         try:
             params = {
@@ -216,27 +224,36 @@ class CoinGeckoClient:
 
             if response.status_code != 200:
                 logger.warning(f"CoinGecko API error: {response.status_code}")
-                return self._get_mock_prices(coin_ids, vs_currency)
+                raise CoinGeckoError(f"CoinGecko unavailable (HTTP {response.status_code})")
 
             data = response.json()
 
-            # Add metadata
+            if not isinstance(data, dict) or not data or any(
+                not isinstance(item, dict) or not isinstance(item.get(vs_currency), (int, float))
+                for item in data.values()
+            ):
+                raise CoinGeckoError("CoinGecko response has no valid prices")
+            observed_times = [item.get("last_updated_at") for item in data.values()]
+            if not all(isinstance(stamp, (int, float)) for stamp in observed_times):
+                raise CoinGeckoError("CoinGecko response has no observation timestamp")
+            observed = datetime.fromtimestamp(min(observed_times), timezone.utc)
             result = {
                 "data": data,
                 "vs_currency": vs_currency,
-                "data_age_seconds": 0,
-                "last_updated": datetime.utcnow().isoformat(),
+                "is_mock": False,
+                "data_age_seconds": max(0, int((datetime.now(timezone.utc) - observed).total_seconds())),
+                "last_updated": observed.isoformat(),
             }
 
-            # Cache for 60 seconds
-            self._cache.set(cache_key, result, ttl=60)
+            # Use the configured shared cache TTL; observation age remains provider-based.
+            self._cache.set(cache_key, deepcopy(result))
 
             logger.info(f"Retrieved prices for {len(data)} coins")
             return result
 
-        except httpx.RequestError as e:
+        except (httpx.RequestError, ValueError, TypeError, KeyError) as e:
             logger.warning(f"CoinGecko request error: {e}")
-            return self._get_mock_prices(coin_ids, vs_currency)
+            raise CoinGeckoError("CoinGecko price data unavailable") from e
 
     def _get_mock_prices(self, coin_ids: list[str], vs_currency: str) -> dict[str, Any]:
         """Get mock price data."""
@@ -264,6 +281,7 @@ class CoinGeckoClient:
         return {
             "data": data,
             "vs_currency": vs_currency,
+            "is_mock": True,
             "data_age_seconds": 0,
             "last_updated": datetime.utcnow().isoformat(),
         }
@@ -282,7 +300,7 @@ class CoinGeckoClient:
         if self._use_mock:
             logger.debug(f"Returning mock market data for {coin_id}")
             if coin_id in MOCK_COINS:
-                return {**MOCK_COINS[coin_id], "data_age_seconds": 0}
+                return {**deepcopy(MOCK_COINS[coin_id]), "data_age_seconds": 0, "is_mock": True}
             return self._generate_mock_market_data(coin_id)
 
         # Check cache
@@ -290,7 +308,7 @@ class CoinGeckoClient:
         cached = self._cache.get(cache_key)
         if cached:
             logger.debug(f"Returning cached market data for {coin_id}")
-            return cached
+            return self._refresh_age(cached)
 
         try:
             response = await self._client.get(
@@ -313,10 +331,17 @@ class CoinGeckoClient:
 
             if response.status_code != 200:
                 logger.warning(f"CoinGecko API error: {response.status_code}")
-                return self._generate_mock_market_data(coin_id)
+                raise CoinGeckoError(f"CoinGecko unavailable (HTTP {response.status_code})")
 
             data = response.json()
             market_data = data.get("market_data", {})
+            if not isinstance(market_data.get("current_price", {}).get("usd"), (int, float)):
+                raise CoinGeckoError("CoinGecko response has no valid price")
+            if not data.get("last_updated"):
+                raise CoinGeckoError("CoinGecko response has no observation timestamp")
+            observed = datetime.fromisoformat(data["last_updated"].replace("Z", "+00:00"))
+            if observed.tzinfo is None:
+                observed = observed.replace(tzinfo=timezone.utc)
 
             result = {
                 "id": data.get("id"),
@@ -335,19 +360,20 @@ class CoinGeckoClient:
                 "ath": market_data.get("ath", {}).get("usd"),
                 "ath_change_percentage": market_data.get("ath_change_percentage", {}).get("usd"),
                 "description": data.get("description", {}).get("en", "")[:500] if data.get("description") else None,
-                "last_updated": datetime.utcnow().isoformat(),
-                "data_age_seconds": 0,
+                "last_updated": observed.isoformat(),
+                "data_age_seconds": max(0, int((datetime.now(timezone.utc) - observed).total_seconds())),
+                "is_mock": False,
             }
 
-            # Cache for 5 minutes
-            self._cache.set(cache_key, result, ttl=300)
+            # Cache detached data so callers cannot mutate future responses.
+            self._cache.set(cache_key, deepcopy(result))
 
             logger.info(f"Retrieved market data for {coin_id}")
             return result
 
-        except httpx.RequestError as e:
+        except (httpx.RequestError, ValueError, TypeError, KeyError) as e:
             logger.warning(f"CoinGecko request error: {e}")
-            return self._generate_mock_market_data(coin_id)
+            raise CoinGeckoError("CoinGecko market data unavailable") from e
 
     def _generate_mock_market_data(self, coin_id: str) -> dict[str, Any]:
         """Generate mock market data for unknown coins."""
@@ -369,6 +395,7 @@ class CoinGeckoClient:
             "ath_change_percentage": -50.0,
             "description": None,
             "last_updated": datetime.utcnow().isoformat(),
+            "is_mock": True,
             "data_age_seconds": 0,
         }
 
@@ -395,10 +422,10 @@ class CoinGeckoClient:
             return self._generate_mock_ohlc(days)
 
         # Check cache
-        cache_key = f"coingecko:ohlc:{coin_id}:{days}"
+        cache_key = f"coingecko:ohlc:{coin_id}:{vs_currency}:{days}"
         cached = self._cache.get(cache_key)
         if cached:
-            return cached
+            return deepcopy(cached)
 
         try:
             response = await self._client.get(
@@ -410,10 +437,12 @@ class CoinGeckoClient:
             )
 
             if response.status_code != 200:
-                return self._generate_mock_ohlc(days)
+                raise CoinGeckoError(f"CoinGecko unavailable (HTTP {response.status_code})")
 
             # CoinGecko returns: [timestamp, open, high, low, close]
             data = response.json()
+            if not isinstance(data, list) or not data:
+                raise CoinGeckoError("CoinGecko response has no historical prices")
 
             result = [
                 {
@@ -427,13 +456,13 @@ class CoinGeckoClient:
                 for item in data
             ]
 
-            # Cache for 1 hour
-            self._cache.set(cache_key, result, ttl=3600)
+            # Cache using the configured shared TTL.
+            self._cache.set(cache_key, deepcopy(result))
 
             return result
 
-        except httpx.RequestError:
-            return self._generate_mock_ohlc(days)
+        except (httpx.RequestError, ValueError, TypeError, KeyError, IndexError) as exc:
+            raise CoinGeckoError("CoinGecko historical data unavailable") from exc
 
     def _generate_mock_ohlc(self, days: int) -> list[dict[str, Any]]:
         """Generate mock OHLC data."""
@@ -448,6 +477,7 @@ class CoinGeckoClient:
             base_price = max(1, base_price + change)
 
             data.append({
+                "is_mock": True,
                 "timestamp": timestamp,
                 "date": datetime.utcfromtimestamp(timestamp / 1000).strftime("%Y-%m-%d"),
                 "open": round(base_price - random.uniform(0, 2), 2),

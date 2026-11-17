@@ -14,10 +14,10 @@ def _openai_available():
     return bool(os.environ.get("OPENAI_API_KEY", "").strip())
 
 
-@pytest.fixture(scope="module")
-def client():
+@pytest.fixture
+def client(api_credentials):
     from src.api.routes import app
-    return TestClient(app)
+    return TestClient(app, headers=api_credentials)
 
 
 @pytest.mark.skipif(not _openai_available(), reason="OPENAI_API_KEY not set")

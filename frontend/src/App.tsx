@@ -3,10 +3,11 @@ import { Layout } from './components/layout/Layout';
 import { AgentWorkspace } from './pages/AgentWorkspace';
 import { VerificationEvals } from './pages/VerificationEvals';
 import { ObservabilityCost } from './pages/ObservabilityCost';
+import { AuthGate } from './components/AuthGate';
 
 function App() {
   return (
-    <BrowserRouter>
+    <AuthGate><BrowserRouter>
       <Routes>
         <Route path="/" element={<Layout />}>
           <Route index element={<AgentWorkspace />} />
@@ -14,7 +15,7 @@ function App() {
           <Route path="observability" element={<ObservabilityCost />} />
         </Route>
       </Routes>
-    </BrowserRouter>
+    </BrowserRouter></AuthGate>
   );
 }
 

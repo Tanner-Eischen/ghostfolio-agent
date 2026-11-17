@@ -6,8 +6,8 @@ Provides safety checks before registering dynamically generated tools:
 - Block dangerous imports (os, subprocess, sys, socket, etc.)
 - Verify the code structure is appropriate for a tool
 
-This is a security layer to prevent malicious or broken code from
-being registered as an agent tool.
+These checks reject unsupported code but are not a sandbox. Generated code
+must execute only inside the separately configured container boundary.
 """
 
 import ast
@@ -137,6 +137,9 @@ def validate_generated_tool(code: str) -> ValidationResult:
             warnings=warnings,
         )
 
+    if len(code.encode("utf-8")) > 65536:
+        return ValidationResult(valid=False, errors=["Generated code exceeds the 64 KiB limit"], warnings=[])
+
     # 2. Parse AST
     try:
         tree = ast.parse(code)
@@ -154,7 +157,7 @@ def validate_generated_tool(code: str) -> ValidationResult:
 
     # 4. Check imports
     import_warnings = _check_imports(tree)
-    warnings.extend(import_warnings)
+    errors.extend(import_warnings)
 
     # 5. Check for dangerous patterns
     danger_errors = _check_dangerous_patterns(tree)
@@ -188,7 +191,7 @@ def _check_tool_decorator(tree: ast.Module) -> tuple[bool, list[str]]:
     has_decorator = False
 
     for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             for decorator in node.decorator_list:
                 decorator_name = None
 
@@ -211,31 +214,23 @@ def _check_tool_decorator(tree: ast.Module) -> tuple[bool, list[str]]:
 
 
 def _check_imports(tree: ast.Module) -> list[str]:
-    """Check for forbidden imports.
-
-    Returns:
-        List of warning messages
-    """
-    warnings: list[str] = []
-
+    """Reject imports outside the supported pure-computation tool environment."""
+    errors: list[str] = []
+    allowed = ALLOWED_IMPORTS - {"src", "src.api", "src.utils", "httpx", "aiohttp", "langsmith", "concurrent", "concurrent.futures"}
     for node in ast.walk(tree):
+        names = []
         if isinstance(node, ast.Import):
-            for alias in node.names:
-                module = alias.name.split(".")[0]
-                if module in FORBIDDEN_IMPORTS:
-                    full_name = alias.name
-                    if not any(full_name.startswith(allowed) for allowed in ALLOWED_SUBMODULES):
-                        warnings.append(f"Forbidden import: {alias.name}")
-
+            names = [alias.name for alias in node.names]
         elif isinstance(node, ast.ImportFrom):
-            if node.module:
-                module = node.module.split(".")[0]
-                full_module = node.module
-                if module in FORBIDDEN_IMPORTS:
-                    if not any(full_module.startswith(allowed) for allowed in ALLOWED_SUBMODULES):
-                        warnings.append(f"Forbidden import from: {node.module}")
-
-    return warnings
+            if node.level or not node.module:
+                errors.append("Relative imports are not allowed")
+                continue
+            names = [node.module]
+        for name in names:
+            root = name.split(".")[0]
+            if root in FORBIDDEN_IMPORTS or not any(name == item or name.startswith(item + ".") for item in allowed):
+                errors.append(f"Forbidden import: {name}")
+    return errors
 
 
 def _check_dangerous_patterns(tree: ast.Module) -> list[str]:
@@ -250,12 +245,12 @@ def _check_dangerous_patterns(tree: ast.Module) -> list[str]:
         # Check for eval/exec
         if isinstance(node, ast.Call):
             if isinstance(node.func, ast.Name):
-                if node.func.id in ("eval", "exec", "compile"):
+                if node.func.id in ("eval", "exec", "compile", "__import__", "open", "input"):
                     errors.append(f"Dangerous function call: {node.func.id}()")
 
         # Check for __import__
         if isinstance(node, ast.Attribute):
-            if node.attr == "__import__":
+            if node.attr.startswith("__"):
                 errors.append("Dangerous: __import__ usage detected")
 
         # Check for os.system style calls
@@ -276,7 +271,7 @@ def _extract_tool_metadata(tree: ast.Module) -> tuple[str | None, str | None]:
     tool_description = None
 
     for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             for decorator in node.decorator_list:
                 decorator_name = None
                 if isinstance(decorator, ast.Name):

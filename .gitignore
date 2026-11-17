@@ -156,6 +156,9 @@ evals/__pycache__/
 
 # Data directory (sessions, cloned repos, runtime data)
 data/
+# Public synthetic benchmark fixtures/reference scenarios are versioned source.
+!evals/benchmark/data/
+!evals/benchmark/data/*.json
 
 # Local Ghostfolio Docker setup (keep .env.example and docker-compose in repo if desired)
 ghostfolio-local/.env

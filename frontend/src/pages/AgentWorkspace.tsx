@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import ReactMarkdown from 'react-markdown';
 import {
   healthApi,
   repoApi,
@@ -37,13 +38,15 @@ function formatHistoryDate(iso: string): string {
   }
 }
 
-// Simple markdown renderer
-function renderMarkdown(text: string): string {
-  return text
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*(.+?)\*/g, '<em>$1</em>')
-    .replace(/`(.+?)`/g, '<code class="bg-surface-darker px-1 rounded text-primary">$1</code>')
-    .replace(/\n/g, '<br/>');
+interface WorkspaceMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  toolCalls?: ChatResponse['tool_calls'];
+  runId?: string;
+  confidence?: number | null;
+  verificationPassed?: boolean;
+  requiresEscalation?: boolean;
+  escalationTriggers?: string[];
 }
 
 // Toast notification component
@@ -78,11 +81,11 @@ function ChatMessage({
   runId,
   sessionId,
   onFeedback,
-}: {
-  role: 'user' | 'assistant';
-  content: string;
-  toolCalls?: Array<{ name: string; args: Record<string, unknown>; result?: unknown }>;
-  runId?: string;
+  confidence,
+  verificationPassed,
+  requiresEscalation,
+  escalationTriggers,
+}: WorkspaceMessage & {
   sessionId?: string;
   onFeedback?: (rating: number) => void;
 }) {
@@ -96,10 +99,21 @@ function ChatMessage({
             ? 'bg-primary text-white'
             : 'bg-surface-dark border border-surface-border text-slate-200'
         }`}>
-          <div
-            className="text-sm leading-relaxed"
-            dangerouslySetInnerHTML={{ __html: renderMarkdown(content) }}
-          />
+          <div className="text-sm leading-relaxed whitespace-pre-wrap">
+            <ReactMarkdown skipHtml>{content}</ReactMarkdown>
+          </div>
+
+          {role === 'assistant' && (
+            <div className="mt-2 text-xs space-y-1" role={verificationPassed === false || requiresEscalation ? 'alert' : 'status'}>
+              <p className={verificationPassed === false ? 'text-red-400' : 'text-slate-400'}>
+                {verificationPassed === false ? 'Verification failed — check the underlying data.'
+                  : verificationPassed === true ? 'Verification checks passed.' : 'Verification status unavailable for this message.'}
+              </p>
+              {requiresEscalation && <p className="text-amber-400">Human review required.</p>}
+              {escalationTriggers?.map((trigger, index) => <p key={index} className="text-amber-400">{trigger}</p>)}
+              <p className="text-slate-400">{confidence == null ? 'Confidence not scored.' : `Confidence: ${confidence.toFixed(1)}% (heuristic)`}</p>
+            </div>
+          )}
 
           {/* Tool calls */}
           {toolCalls && toolCalls.length > 0 && (
@@ -164,16 +178,25 @@ export function AgentWorkspace() {
   const [loading, setLoading] = useState(true);
 
   // Chat state
-  const [messages, setMessages] = useState<Array<{
-    role: 'user' | 'assistant';
-    content: string;
-    toolCalls?: Array<{ name: string; args: Record<string, unknown>; result?: unknown }>;
-    runId?: string;
-  }>>([]);
+  const [messages, setMessages] = useState<WorkspaceMessage[]>([]);
   const [input, setInput] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
-  const [sessionId, setSessionId] = useState(() => `session-${Date.now()}`);
+  const [sessionId, setSessionId] = useState<string>(() => crypto.randomUUID());
+  const [sessionLoading, setSessionLoading] = useState(false);
+  const conversationGeneration = useRef(0);
+  const chatRequest = useRef<AbortController | null>(null);
+  const historyRequest = useRef<AbortController | null>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
+
+  // Abort network work and invalidate callbacks on switches and sign-out/unmount.
+  const abandonConversation = useCallback(() => {
+    conversationGeneration.current += 1;
+    chatRequest.current?.abort();
+    historyRequest.current?.abort();
+    chatRequest.current = null;
+    historyRequest.current = null;
+  }, []);
+  useEffect(() => abandonConversation, [abandonConversation]);
 
   // Chat history (sidebar on md+, drawer on small screens)
   const [sessionsList, setSessionsList] = useState<SessionSummary[]>([]);
@@ -297,7 +320,11 @@ export function AgentWorkspace() {
   };
 
   const handleSendMessage = async () => {
-    if (!input.trim() || chatLoading) return;
+    if (!input.trim() || chatLoading || sessionLoading || chatRequest.current) return;
+
+    const generation = conversationGeneration.current;
+    const controller = new AbortController();
+    chatRequest.current = controller;
 
     const userMessage = input.trim();
     setInput('');
@@ -309,22 +336,32 @@ export function AgentWorkspace() {
         message: userMessage,
         session_id: sessionId,
         repo_id: appMode === 'developer' ? connectedRepo?.id : undefined,
-      });
+      }, controller.signal);
+
+      if (generation !== conversationGeneration.current || controller.signal.aborted) return;
 
       setMessages(prev => [...prev, {
         role: 'assistant',
         content: response.response,
         toolCalls: response.tool_calls,
         runId: response.run_id || undefined,
+        confidence: response.confidence,
+        verificationPassed: response.verification_passed,
+        requiresEscalation: response.requires_escalation,
+        escalationTriggers: response.escalation_triggers,
       }]);
       refreshSessions();
     } catch (error) {
+      if (generation !== conversationGeneration.current || controller.signal.aborted) return;
       const rawMessage = error instanceof Error ? error.message : 'Failed to send message';
       const errorMessage = rawMessage.startsWith('Error:') ? rawMessage : `Error: ${rawMessage}`;
       setMessages(prev => [...prev, { role: 'assistant', content: errorMessage }]);
       showToast(rawMessage.length > 60 ? 'Request failed — see message above' : rawMessage, 'error');
     } finally {
-      setChatLoading(false);
+      if (generation === conversationGeneration.current && chatRequest.current === controller) {
+        chatRequest.current = null;
+        setChatLoading(false);
+      }
     }
   };
 
@@ -352,29 +389,55 @@ export function AgentWorkspace() {
   }, [refreshSessions]);
 
   const loadSession = useCallback(async (id: string) => {
+    abandonConversation();
+    const generation = conversationGeneration.current;
+    const controller = new AbortController();
+    historyRequest.current = controller;
+    setSessionId(id);
+    setMessages([]);
+    setInput('');
+    setChatLoading(false);
+    setSessionLoading(true);
+    setConversationsOpen(false);
     try {
-      const data = await sessionsApi.get(id);
-      setSessionId(id);
+      const data = await sessionsApi.get(id, controller.signal);
+      if (generation !== conversationGeneration.current || controller.signal.aborted) return;
       setMessages(
         data.messages.map((m) => ({
           role: m.role,
           content: m.content,
+          confidence: m.confidence,
+          verificationPassed: m.verification_passed,
+          requiresEscalation: m.requires_escalation,
+          escalationTriggers: m.escalation_triggers,
+          runId: m.run_id || undefined,
+          toolCalls: m.tool_calls,
         }))
       );
       setConversationsOpen(false);
       refreshSessions();
     } catch (e) {
+      if (generation !== conversationGeneration.current || controller.signal.aborted) return;
       console.error('Failed to load session:', e);
       showToast('Failed to load conversation', 'error');
+    } finally {
+      if (generation === conversationGeneration.current) {
+        historyRequest.current = null;
+        setSessionLoading(false);
+      }
     }
-  }, [refreshSessions]);
+  }, [refreshSessions, abandonConversation]);
 
   const startNewChat = useCallback(() => {
-    setSessionId(`session-${Date.now()}`);
+    abandonConversation();
+    setSessionId(crypto.randomUUID());
     setMessages([]);
+    setInput('');
+    setChatLoading(false);
+    setSessionLoading(false);
     setConversationsOpen(false);
     refreshSessions();
-  }, [refreshSessions]);
+  }, [refreshSessions, abandonConversation]);
 
   // Suggested questions based on mode
   const suggestedQuestions = appMode === 'developer' ? [
@@ -521,11 +584,15 @@ export function AgentWorkspace() {
                   ) : (
                     messages.map((msg, i) => (
                       <ChatMessage
-                        key={i}
+                        key={`${sessionId}-${i}-${msg.runId || ''}`}
                         role={msg.role}
                         content={msg.content}
                         toolCalls={msg.toolCalls}
                         runId={msg.runId}
+                        confidence={msg.confidence}
+                        verificationPassed={msg.verificationPassed}
+                        requiresEscalation={msg.requiresEscalation}
+                        escalationTriggers={msg.escalationTriggers}
                         sessionId={sessionId}
                         onFeedback={msg.runId ? (rating) => handleFeedback(msg.runId!, rating) : undefined}
                       />
@@ -541,6 +608,7 @@ export function AgentWorkspace() {
                       </div>
                     </div>
                   )}
+                  {sessionLoading && <p role="status" className="text-sm text-slate-400">Loading conversation…</p>}
                 </div>
 
                 {/* Suggested questions */}
@@ -578,11 +646,11 @@ export function AgentWorkspace() {
                           : 'Ask about your portfolio...'
                       }
                       className="flex-1 min-w-0 bg-surface-darker border border-surface-border rounded-lg px-3 py-2.5 sm:px-4 text-sm sm:text-base text-white placeholder-slate-500 focus:outline-none focus:border-primary/50"
-                      disabled={chatLoading}
+                      disabled={chatLoading || sessionLoading}
                     />
                     <button
                       onClick={handleSendMessage}
-                      disabled={!input.trim() || chatLoading}
+                      disabled={!input.trim() || chatLoading || sessionLoading}
                       className={`px-3 py-2.5 sm:px-4 text-white rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0 touch-manipulation ${
                         appMode === 'developer'
                           ? 'bg-primary hover:bg-primary/90'

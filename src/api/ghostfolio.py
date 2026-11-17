@@ -1,6 +1,7 @@
 """Ghostfolio API Client for interacting with Ghostfolio backend."""
 
 import asyncio
+from copy import deepcopy
 from datetime import datetime
 from typing import Any
 
@@ -314,6 +315,20 @@ MOCK_POSITIONS = [
 ]
 
 
+# Explicit demo positions (AAPL is held in both acc1 and acc2).
+MOCK_ACCOUNT_HOLDINGS = {"acc1": [], "acc2": [], "acc3": []}
+for _holding in MOCK_PORTFOLIO["holdings"]:
+    _weights = {"acc1": 0.6, "acc2": 0.4} if _holding["symbol"] == "AAPL" else {
+        "acc3" if _holding["symbol"] == "BTC" else "acc2" if _holding["symbol"] == "VTI" else "acc1": 1.0
+    }
+    for _account, _weight in _weights.items():
+        MOCK_ACCOUNT_HOLDINGS[_account].append({
+            **deepcopy(_holding), "quantity": _holding["quantity"] * _weight,
+            "value": _holding["value"] * _weight,
+        })
+del _holding, _weights, _account, _weight
+
+
 MOCK_ORDERS = [
     {
         "id": "ord001",
@@ -463,7 +478,7 @@ class GhostfolioClient:
         self,
         base_url: str | None = None,
         access_token: str | None = None,
-        use_mock: bool = False,
+        use_mock: bool | None = None,
     ) -> None:
         """Initialize Ghostfolio client.
 
@@ -475,7 +490,7 @@ class GhostfolioClient:
         settings = get_settings()
         self._base_url = base_url or settings.ghostfolio_api_url
         self._access_token = access_token or settings.ghostfolio_access_token
-        self._use_mock = use_mock or settings.use_mock_data
+        self._use_mock = settings.use_mock_data if use_mock is None else use_mock
         self._bearer_token: str | None = None
         self._cache = get_cache()
         self._request_count = 0
@@ -641,30 +656,37 @@ class GhostfolioClient:
         if not self._bearer_token:
             await self.authenticate()
 
-    async def get_portfolio(self) -> dict[str, Any]:
-        """Get portfolio details.
-
-        Returns:
-            Portfolio data including accounts and summary
-        """
+    async def get_portfolio(self, account_id: str | None = None) -> dict[str, Any]:
+        """Get provider-scoped holdings; never infer account ownership from order symbols."""
+        if account_id is not None:
+            accounts = await self.get_accounts()
+            if not any(account.get("id") == account_id for account in accounts):
+                raise NotFoundError(f"Account not found: {account_id}")
         if self._use_mock:
-            logger.debug("Returning mock portfolio data")
-            return {**MOCK_PORTFOLIO, "last_updated": datetime.utcnow().isoformat()}
+            data = deepcopy(MOCK_PORTFOLIO)
+            if account_id is not None:
+                data["holdings"] = deepcopy(MOCK_ACCOUNT_HOLDINGS.get(account_id, []))
+                total = sum(h["value"] for h in data["holdings"])
+                for holding in data["holdings"]:
+                    holding["allocationPct"] = holding["value"] / total * 100 if total else 0
+                data["totalValue"] = total
+            return {**data, "is_mock": True, "last_updated": datetime.utcnow().isoformat()}
 
-        # Check cache
-        cache_key = "ghostfolio:portfolio"
+        cache_key = f"ghostfolio:portfolio:{account_id}" if account_id is not None else "ghostfolio:portfolio"
         cached = self._cache.get(cache_key)
-        if cached:
-            logger.debug("Returning cached portfolio data")
-            return cached
+        if cached is not None:
+            return deepcopy(cached)
 
         await self._ensure_authenticated()
 
         # Ghostfolio API: portfolio data is at /details (not /portfolio)
         raw = await self._request_with_retry(
-            "GET", "/api/v1/portfolio/details", params={"range": "max"}
+            "GET", "/api/v1/portfolio/details",
+            params={"range": "max", **({"accounts": account_id} if account_id is not None else {})}
         )
         # Map Ghostfolio details response to our expected shape
+        if raw.get("hasError"):
+            raise GhostfolioAPIError("Ghostfolio could not calculate complete portfolio data")
         summary = raw.get("summary") or {}
         holdings_obj = raw.get("holdings") or {}
         total_value = float(
@@ -690,7 +712,13 @@ class GhostfolioClient:
                 "assetClass": pos.get("assetClass"),
                 "currency": pos.get("currency", "USD"),
             })
+        if account_id is not None:
+            total_value = sum(h["value"] for h in holdings_list)
+            for holding in holdings_list:
+                holding["allocation_pct"] = holding["value"] / total_value * 100 if total_value else 0
+                holding["allocationPct"] = holding["allocation_pct"]
         data = {
+            "is_mock": False,
             "total_value": total_value,
             "totalValue": total_value,
             "holdings": holdings_list,
@@ -700,7 +728,7 @@ class GhostfolioClient:
             "last_updated": datetime.utcnow().isoformat(),
         }
         # Cache the result
-        self._cache.set(cache_key, data)
+        self._cache.set(cache_key, deepcopy(data))
 
         logger.info(f"Retrieved portfolio data with {len(holdings_list)} holdings")
         return data
@@ -713,14 +741,14 @@ class GhostfolioClient:
         """
         if self._use_mock:
             logger.debug("Returning mock positions data")
-            return MOCK_POSITIONS
+            return deepcopy(MOCK_POSITIONS)
 
         # Check cache
         cache_key = "ghostfolio:positions"
         cached = self._cache.get(cache_key)
         if cached:
             logger.debug("Returning cached positions data")
-            return cached
+            return deepcopy(cached)
 
         await self._ensure_authenticated()
 
@@ -729,7 +757,7 @@ class GhostfolioClient:
             "GET", "/api/v1/portfolio/holdings", params={"range": "max"}
         )
         raw_holdings = data.get("holdings", []) if isinstance(data, dict) else []
-        if not raw_holdings and isinstance(data.get("holdings"), dict):
+        if isinstance(raw_holdings, dict):
             # Details-style: holdings is object keyed by symbol
             raw_holdings = [
                 {"symbol": sym, **pos} for sym, pos in (data.get("holdings") or {}).items()
@@ -752,7 +780,7 @@ class GhostfolioClient:
             })
 
         # Cache the result
-        self._cache.set(cache_key, positions)
+        self._cache.set(cache_key, deepcopy(positions))
 
         logger.info(f"Retrieved {len(positions)} positions")
         return positions
@@ -779,7 +807,7 @@ class GhostfolioClient:
         """
         if self._use_mock:
             logger.debug("Returning mock orders data")
-            orders = MOCK_ORDERS.copy()
+            orders = deepcopy(MOCK_ORDERS)
 
             # Apply filters to mock data
             if account_id:
@@ -813,7 +841,7 @@ class GhostfolioClient:
         cached = self._cache.get(cache_key)
         if cached:
             logger.debug("Returning cached orders data")
-            return cached
+            return deepcopy(cached)
 
         await self._ensure_authenticated()
 
@@ -823,7 +851,7 @@ class GhostfolioClient:
         orders = data if isinstance(data, list) else data.get("activities", [])
 
         # Cache the result
-        self._cache.set(cache_key, orders)
+        self._cache.set(cache_key, deepcopy(orders))
 
         logger.info(f"Retrieved {len(orders)} orders")
         return orders
@@ -836,14 +864,14 @@ class GhostfolioClient:
         """
         if self._use_mock:
             logger.debug("Returning mock accounts data")
-            return MOCK_ACCOUNTS
+            return deepcopy(MOCK_ACCOUNTS)
 
         # Check cache
         cache_key = "ghostfolio:accounts"
         cached = self._cache.get(cache_key)
         if cached:
             logger.debug("Returning cached accounts data")
-            return cached
+            return deepcopy(cached)
 
         await self._ensure_authenticated()
 
@@ -851,7 +879,7 @@ class GhostfolioClient:
         accounts = data if isinstance(data, list) else data.get("accounts", [])
 
         # Cache the result
-        self._cache.set(cache_key, accounts)
+        self._cache.set(cache_key, deepcopy(accounts))
 
         logger.info(f"Retrieved {len(accounts)} accounts")
         return accounts
@@ -877,20 +905,27 @@ class GhostfolioClient:
 
         if self._use_mock:
             logger.debug(f"Returning mock performance data for {timeframe}")
-            return {**MOCK_PERFORMANCE, "timeframe": timeframe, "data_age_seconds": 0}
+            result = {**MOCK_PERFORMANCE, "timeframe": timeframe, "data_age_seconds": 0, "is_mock": True}
+            if account_id is not None:
+                portfolio = await self.get_portfolio(account_id=account_id)
+                value = portfolio["totalValue"]
+                result["absoluteChange"] *= value / MOCK_PORTFOLIO["totalValue"]
+                if value == 0:
+                    result["relativeChange"] = 0
+            return result
 
         # Check cache
         cache_key = f"ghostfolio:performance:{timeframe}:{account_id or 'all'}"
         cached = self._cache.get(cache_key)
         if cached:
             logger.debug("Returning cached performance data")
-            return cached
+            return deepcopy(cached)
 
         await self._ensure_authenticated()
 
         params = {"range": timeframe}
         if account_id:
-            params["accountId"] = account_id
+            params["accounts"] = account_id
 
         data = await self._request_with_retry(
             "GET", "/api/v1/portfolio/performance", params=params
@@ -902,7 +937,7 @@ class GhostfolioClient:
         data["last_updated"] = datetime.utcnow().isoformat()
 
         # Cache the result
-        self._cache.set(cache_key, data)
+        self._cache.set(cache_key, deepcopy(data))
 
         logger.info(f"Retrieved performance data for {timeframe}")
         return data
@@ -918,21 +953,21 @@ class GhostfolioClient:
         """
         if self._use_mock:
             logger.debug("Returning mock public portfolio data")
-            return {**MOCK_PORTFOLIO, "access_id": access_id}
+            return {**deepcopy(MOCK_PORTFOLIO), "access_id": access_id, "is_mock": True}
 
         # Check cache
         cache_key = f"ghostfolio:public:{access_id}"
         cached = self._cache.get(cache_key)
         if cached:
             logger.debug("Returning cached public portfolio data")
-            return cached
+            return deepcopy(cached)
 
         data = await self._request_with_retry(
             "GET", f"/api/v1/public/{access_id}/portfolio"
         )
 
         # Cache the result
-        self._cache.set(cache_key, data)
+        self._cache.set(cache_key, deepcopy(data))
 
         logger.info(f"Retrieved public portfolio {access_id}")
         return data

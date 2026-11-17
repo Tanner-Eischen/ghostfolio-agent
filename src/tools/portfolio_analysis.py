@@ -11,6 +11,7 @@ from src.api.ghostfolio import (
     AuthenticationError,
     GhostfolioAPIError,
     GhostfolioClient,
+    NotFoundError,
 )
 from src.utils.logging import get_logger
 
@@ -69,6 +70,7 @@ class PortfolioAnalysisResult(BaseModel):
     currency: str = Field(default="USD", description="Base currency of the portfolio")
     last_updated: str = Field(description="Timestamp of last data update")
     data_source: str = Field(default="ghostfolio", description="Source of portfolio data")
+    is_mock: bool = Field(default=False, description="True when these are synthetic demo holdings")
     account_filter: str | None = Field(
         default=None, description="Account ID if filtered to specific account"
     )
@@ -176,37 +178,9 @@ async def portfolio_analysis(
 
     async with GhostfolioClient() as client:
         try:
-            # Fetch portfolio data
-            portfolio_data = await client.get_portfolio()
-
-            # If specific account requested, filter holdings
+            # Request already scoped positions from the provider, not symbol-filtered global totals.
+            portfolio_data = await client.get_portfolio(account_id=account_id)
             holdings_data = portfolio_data.get("holdings", [])
-            if account_id:
-                # Get positions to filter by account
-                positions = await client.get_positions()
-                account_positions = {
-                    p.get("symbol") for p in positions if p.get("id", "").startswith(account_id)
-                }
-
-                # For mock data, we don't have account-specific positions,
-                # so we'll get orders to determine which symbols are in which account
-                orders = await client.get_orders(account_id=account_id)
-                account_symbols = {o.get("symbol") for o in orders}
-
-                # Filter holdings to only those in the account
-                holdings_data = [
-                    h
-                    for h in holdings_data
-                    if h.get("symbol") in account_symbols
-                ]
-
-                # Recalculate allocations for filtered holdings
-                if holdings_data:
-                    total_value = sum(h.get("value", 0) for h in holdings_data)
-                    for h in holdings_data:
-                        if total_value > 0:
-                            h["allocation_pct"] = (h.get("value", 0) / total_value) * 100
-                            h["allocationPct"] = h["allocation_pct"]
 
             # Fetch performance data
             performance_data = await client.get_performance(timeframe=timeframe, account_id=account_id)
@@ -226,7 +200,7 @@ async def portfolio_analysis(
 
             # Calculate total value
             total_value = sum(h.value for h in holdings) if holdings else 0.0
-            if total_value == 0.0:
+            if total_value == 0.0 and account_id is None:
                 total_value = float(portfolio_data.get("total_value", portfolio_data.get("totalValue", 0)))
 
             # Calculate diversification score
@@ -255,6 +229,7 @@ async def portfolio_analysis(
                 currency=currency,
                 last_updated=last_updated,
                 data_source="ghostfolio",
+                is_mock=portfolio_data.get("is_mock", False),
                 account_filter=account_id,
             )
 
@@ -266,6 +241,9 @@ async def portfolio_analysis(
             # Return dict for JSON-serializable tool output (evals field_present checks)
             return result.model_dump(mode="json")
 
+        except NotFoundError:
+            return {"error": "account_not_found", "account_id": account_id,
+                    "message": "The requested account does not exist."}
         except AuthenticationError:
             logger.warning("Portfolio analysis: Ghostfolio authentication failed")
             return (

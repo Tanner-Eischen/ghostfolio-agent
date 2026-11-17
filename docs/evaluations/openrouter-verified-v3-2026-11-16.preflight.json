@@ -1,0 +1,54 @@
+{
+  "endpoints": [
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "provider_slug": "nvidia",
+      "endpoint": "Nvidia | nvidia/nemotron-3.5-super-vl-20261015:free",
+      "pricing": {
+        "prompt": "0",
+        "completion": "0",
+        "discount": 0
+      },
+      "supported_parameters": [
+        "reasoning",
+        "include_reasoning",
+        "temperature",
+        "max_tokens",
+        "seed",
+        "top_p",
+        "tools",
+        "tool_choice",
+        "response_format",
+        "structured_outputs"
+      ]
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "provider_slug": "nvidia",
+      "endpoint": "Nvidia | nvidia/nemotron-3.5-super-vl-20261015:free",
+      "pricing": {
+        "prompt": "0",
+        "completion": "0",
+        "discount": 0
+      },
+      "supported_parameters": [
+        "reasoning",
+        "include_reasoning",
+        "temperature",
+        "max_tokens",
+        "seed",
+        "top_p",
+        "tools",
+        "tool_choice",
+        "response_format",
+        "structured_outputs"
+      ]
+    }
+  ],
+  "credential_validated": true,
+  "account_safety_receipt": "red_Team/artifacts/live-research-safety-20261114T152108Z/account-safety.json",
+  "account_receipt_observed_utc": "2026-11-14T15:26:34.860003+00:00",
+  "account_receipt_is_historical": true,
+  "only_synthetic_fixture_data_sent": true,
+  "actual_zero_cost_and_no_byok_required_before_accepting_every_response": true
+}

@@ -1,75 +1,29 @@
-# React + TypeScript + Vite
+# Ghostfolio Agent frontend
 
-For end-user usage of the deployed app, see the root [README](../README.md).
+React and TypeScript client for the FastAPI backend. See the root [README](../README.md) for server setup.
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+## Local development
 
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```sh
+npm ci
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Vite serves the app on port 5173 and proxies `/api` to `http://localhost:8002`. The production Nginx container uses `BACKEND_URL` at startup.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+The backend must have `API_ACCESS_TOKEN` configured. Enter that token on the sign-in screen; never put it in a `VITE_*` variable or compiled frontend asset. The token is retained in this tab's session storage (or memory if storage is unavailable). Sign out removes it and unmounts the private application. A rejected authenticated request also signs the tab out. Use HTTPS outside local development.
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+This is a single-owner application: everyone with the server token has the same access. User/developer mode changes the interface, not authorization.
+
+## Verification
+
+```sh
+npm test
+npm run lint
+npm run build
+npm audit --audit-level=moderate
 ```
+
+Vitest runs component and API-client tests with a simulated jsdom document; it does not launch or operate a browser. Tests cover safe message rendering, stale chat/history responses, sign-in and credential invalidation, verification warnings, and detailed evaluation evidence. Backend/live-provider tests are run separately.
+
+The nested `minimatch` override keeps TypeScript ESLint's transitive dependency above its audited vulnerable range. Reassess the override when upstream updates its dependency constraint.

@@ -25,6 +25,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from src.agent import GhostfolioAgent
+from src.api.security import OwnerAccessMiddleware
+from src.verification.config import VerificationConfig
 from src.tools.registry import (
     list_tools as list_registered_tools,
     get_tool_schema,
@@ -32,7 +34,6 @@ from src.tools.registry import (
     unregister_generated_tool,
 )
 from src.tools.code_validator import validate_generated_tool, sanitize_tool_name
-from src.agent.core import reload_agent_tools
 from src.utils.config import get_settings
 from src.utils.config_store import (
     get_verification_config_store,
@@ -50,6 +51,7 @@ from src.utils.usage_tracker import (
     seed_demo_usage,
     MODEL_PRICING,
 )
+from src.repo.files import is_safe_repo_directory, is_safe_repo_file, read_repo_text, resolve_repo_file
 from src.repo.manager import (
     get_repo_manager,
     RepoConnectionRequest,
@@ -85,6 +87,11 @@ def clear_agent() -> None:
     _agent = None
 
 
+def reload_agent_tools() -> bool:
+    """Refresh the API's active agent; a future instance loads current tools."""
+    return _agent.reload_tools() if _agent is not None else True
+
+
 def get_agent() -> GhostfolioAgent:
     """Get or initialize the agent singleton. Uses model from agent config store."""
     global _agent
@@ -99,7 +106,6 @@ def get_agent() -> GhostfolioAgent:
             model=model,
             temperature=0.0,
             use_verification=True,
-            verification_strict_mode=False,
             enable_tracing=True,
         )
         logger.info("GhostfolioAgent initialized successfully")
@@ -180,6 +186,7 @@ app = FastAPI(
 )
 
 # CORS middleware - allow Railway frontends via regex
+app.add_middleware(OwnerAccessMiddleware)
 _cors_kw: dict[str, Any] = {
     "allow_origins": settings.cors_origins_list,
     "allow_credentials": True,
@@ -189,6 +196,12 @@ _cors_kw: dict[str, Any] = {
 if settings.cors_origin_regex and settings.cors_origin_regex.strip():
     _cors_kw["allow_origin_regex"] = settings.cors_origin_regex
 app.add_middleware(CORSMiddleware, **_cors_kw)
+
+
+@app.get("/auth/session", tags=["System"])
+async def authenticated_session() -> dict[str, bool]:
+    """Validate the single owner's credentials without accessing private data."""
+    return {"authenticated": True}
 
 
 # ============================================================================
@@ -205,17 +218,25 @@ class ChatRequest(BaseModel):
     repo_id: str | None = Field(None, description="Optional repo context for tool execution")
 
 
+class ChatToolCall(BaseModel):
+    """Stable browser contract; agent/eval internals may use legacy field names."""
+
+    name: str
+    args: dict[str, Any] = Field(default_factory=dict)
+
+
 class ChatResponse(BaseModel):
     """Chat response model."""
 
     response: str = Field(..., description="Agent response text")
-    confidence: float = Field(..., ge=0, le=100, description="Confidence score (0-100)")
+    confidence: float | None = Field(..., ge=0, le=100, description="Confidence score; null if not scored")
     confidence_level: str = Field(..., description="Confidence level label")
-    tool_calls: list[dict[str, Any]] = Field(default_factory=list, description="Tools invoked")
+    tool_calls: list[ChatToolCall] = Field(default_factory=list, description="Tools invoked")
     tool_outputs: list[Any] = Field(default_factory=list, description="Tool execution results")
     session_id: str = Field(..., description="Session ID for follow-up queries")
     verification_passed: bool = Field(default=True, description="Whether verification passed")
     requires_escalation: bool = Field(default=False, description="Whether human review recommended")
+    escalation_triggers: list[str] = Field(default_factory=list)
     processing_time_ms: float = Field(..., description="Processing time in milliseconds")
     run_id: str | None = Field(None, description="LangSmith run ID for feedback and trace link")
     trace_url: str | None = Field(None, description="URL to view trace in LangSmith")
@@ -431,11 +452,15 @@ async def chat(request: ChatRequest) -> ChatResponse:
             response=result["message"],
             confidence=result["confidence"],
             confidence_level=result["confidence_level"],
-            tool_calls=result["tool_calls"],
+            tool_calls=[ChatToolCall(
+                name=call.get("name", call.get("tool", "")),
+                args=call.get("args", call.get("input", {})),
+            ) for call in result["tool_calls"]],
             tool_outputs=result.get("tool_outputs", []),
             session_id=result["session_id"],
             verification_passed=result["verification_passed"],
             requires_escalation=result["requires_escalation"],
+            escalation_triggers=result.get("escalation_triggers", []),
             processing_time_ms=result["metadata"].get("processing_time_ms", 0),
             run_id=result.get("run_id"),
             trace_url=result.get("trace_url"),
@@ -569,7 +594,14 @@ async def get_session_history(session_id: str) -> SessionHistoryResponse:
         content = getattr(msg, "content", "") or ""
         if isinstance(content, list):
             content = str(content)
-        messages.append({"role": role, "content": content})
+        entry = {"role": role, "content": content}
+        if role == "assistant":
+            verification = (getattr(msg, "response_metadata", {}) or {}).get("ghostfolio", {})
+            for key in ("confidence", "confidence_level", "verification_passed",
+                        "requires_escalation", "escalation_triggers", "run_id", "tool_calls"):
+                if key in verification:
+                    entry[key] = verification[key]
+        messages.append(entry)
 
     return SessionHistoryResponse(
         session_id=session_id,
@@ -1093,8 +1125,7 @@ def _analyze_python_imports(file_path: Path, target_path: Path | None = None, kn
         Set of module names imported from the target package
     """
     try:
-        with open(file_path, encoding="utf-8") as f:
-            tree = ast.parse(f.read())
+        tree = ast.parse(read_repo_text(target_path or Path(__file__).resolve().parents[2], file_path))
     except (SyntaxError, FileNotFoundError, UnicodeDecodeError):
         return set()
 
@@ -1154,7 +1185,7 @@ def _analyze_python_imports(file_path: Path, target_path: Path | None = None, kn
         else:
             # Look for any Python package in the target
             for item in target_path.iterdir():
-                if item.is_dir() and (item / "__init__.py").exists() and not item.name.startswith("_"):
+                if is_safe_repo_directory(target_path, item) and (item / "__init__.py").exists() and not item.name.startswith("_"):
                     package_prefix = f"{item.name}."
                     break
 
@@ -1187,7 +1218,7 @@ def _load_ts_path_aliases(repo_root: Path) -> dict[str, str]:
         if not tsconfig_path.exists():
             continue
         try:
-            config = json.loads(tsconfig_path.read_text(encoding="utf-8", errors="replace"))
+            config = json.loads(read_repo_text(repo_root, tsconfig_path))
             paths = config.get("compilerOptions", {}).get("paths", {}) or {}
             for alias_pattern, targets in paths.items():
                 if not isinstance(targets, list) or not targets:
@@ -1225,7 +1256,7 @@ def _analyze_ts_imports(
     if path_aliases is None:
         path_aliases = _load_ts_path_aliases(repo_root)
     try:
-        content = file_path.read_text(encoding="utf-8", errors="replace")
+        content = read_repo_text(repo_root, file_path)
     except (FileNotFoundError, UnicodeDecodeError):
         return set()
     # Build stem -> module mapping (e.g. "api" -> "apps/api", "domain" -> "libs/domain")
@@ -1358,7 +1389,7 @@ def _count_endpoints_in_path(target_path: Path) -> int:
     ]
     for py_file in target_path.rglob("*.py"):
         try:
-            content = py_file.read_text(encoding="utf-8")
+            content = read_repo_text(target_path, py_file)
             for pattern in py_patterns:
                 count += len(re.findall(pattern, content, re.IGNORECASE))
         except (UnicodeDecodeError, FileNotFoundError):
@@ -1367,7 +1398,7 @@ def _count_endpoints_in_path(target_path: Path) -> int:
         if ".spec." in ts_file.name or ".test." in ts_file.name:
             continue
         try:
-            content = ts_file.read_text(encoding="utf-8", errors="replace")
+            content = read_repo_text(target_path, ts_file)
             for pattern in ts_patterns:
                 count += len(re.findall(pattern, content, re.IGNORECASE))
         except (UnicodeDecodeError, FileNotFoundError):
@@ -1376,7 +1407,7 @@ def _count_endpoints_in_path(target_path: Path) -> int:
         if ".spec." in js_file.name or ".test." in js_file.name:
             continue
         try:
-            content = js_file.read_text(encoding="utf-8", errors="replace")
+            content = read_repo_text(target_path, js_file)
             for pattern in ts_patterns:
                 count += len(re.findall(pattern, content, re.IGNORECASE))
         except (UnicodeDecodeError, FileNotFoundError):
@@ -1401,19 +1432,19 @@ def _detect_modules(target_path: Path | None = None, max_depth: int = 2) -> list
         # Check for common TypeScript/Node project structures (Nx, etc.)
         for struct in ["apps", "libs", "src"]:
             struct_path = target_path / struct
-            if struct_path.exists() and struct_path.is_dir():
+            if is_safe_repo_directory(target_path, struct_path):
                 for item in struct_path.iterdir():
-                    if item.is_dir() and not item.name.startswith(("_", ".")):
+                    if is_safe_repo_directory(target_path, item) and not item.name.startswith(("_", ".")):
                         modules.append(f"{struct}/{item.name}")
 
         # Prisma (schema/migrations) as a first-class module
-        if (target_path / "prisma").is_dir():
+        if is_safe_repo_directory(target_path, target_path / "prisma"):
             modules.append("prisma")
 
         # Root-level dirs that contain code (e.g. tools); skip expanded structs and non-code dirs
         skip_root = {"node_modules", "dist", "build", "test", "tests", "docker", "data", ".git", ".config", ".husky", ".vscode", "apps", "libs", "src", "frontend", "backend"}
         for item in target_path.iterdir():
-            if not item.is_dir() or item.name.startswith(("_", ".")) or item.name == "__pycache__":
+            if not is_safe_repo_directory(target_path, item) or item.name.startswith(("_", ".")) or item.name == "__pycache__":
                 continue
             if item.name in skip_root or item.name == "prisma":
                 continue
@@ -1435,13 +1466,13 @@ def _detect_modules(target_path: Path | None = None, max_depth: int = 2) -> list
         modules = []
         if src_dir.exists():
             for item in src_dir.iterdir():
-                if item.is_dir() and not item.name.startswith("_") and item.name != "__pycache__":
+                if is_safe_repo_directory(src_dir, item) and not item.name.startswith("_") and item.name != "__pycache__":
                     # Add top-level module
                     modules.append(item.name)
                     # Also detect submodules within each top-level module
                     if max_depth > 1:
                         for subitem in item.iterdir():
-                            if subitem.is_dir() and not subitem.name.startswith(("_", ".")):
+                            if is_safe_repo_directory(src_dir, subitem) and not subitem.name.startswith(("_", ".")):
                                 # Only add if it has code files directly
                                 has_code = any(subitem.glob("*.py")) or (subitem / "__init__.py").exists()
                                 if has_code:
@@ -1467,7 +1498,7 @@ def _get_version(target_path: Path | None = None) -> str:
     pyproject_path = repo_root / "pyproject.toml"
     if pyproject_path.exists():
         try:
-            content = pyproject_path.read_text(encoding="utf-8")
+            content = read_repo_text(repo_root, pyproject_path)
             for line in content.split("\n"):
                 if line.startswith("version ="):
                     # Skip dynamic version specs like: version = { source = "file", ... }
@@ -1477,7 +1508,7 @@ def _get_version(target_path: Path | None = None) -> str:
                         if match:
                             init_path = repo_root / match.group(1)
                             if init_path.exists():
-                                init_content = init_path.read_text(encoding="utf-8")
+                                init_content = read_repo_text(repo_root, init_path)
                                 # Look for __version__ = "x.y.z"
                                 version_match = re.search(r'__version__\s*=\s*["\']([^"\']+)["\']', init_content)
                                 if version_match:
@@ -1494,7 +1525,7 @@ def _get_version(target_path: Path | None = None) -> str:
     # Try to find version in __init__.py files
     for init_file in repo_root.rglob("__init__.py"):
         try:
-            content = init_file.read_text(encoding="utf-8")
+            content = read_repo_text(repo_root, init_file)
             match = re.search(r'__version__\s*=\s*["\']([^"\']+)["\']', content)
             if match:
                 version = match.group(1)
@@ -1533,7 +1564,7 @@ def _analyze_module_dependencies(target_path: Path, module_name: str) -> tuple[l
     edges: list[DependencyEdge] = []
 
     module_path = target_path / module_name
-    if not module_path.exists() or not module_path.is_dir():
+    if not is_safe_repo_directory(target_path, module_path):
         return nodes, edges
 
     # Find all Python files and submodules
@@ -1541,13 +1572,13 @@ def _analyze_module_dependencies(target_path: Path, module_name: str) -> tuple[l
 
     # Add Python files as submodules
     for py_file in module_path.glob("*.py"):
-        if py_file.name != "__init__.py":
+        if py_file.name != "__init__.py" and is_safe_repo_file(target_path, py_file):
             name = py_file.stem
             submodules[name] = py_file
 
     # Add subdirectories as submodules
     for item in module_path.iterdir():
-        if item.is_dir() and not item.name.startswith("_") and item.name != "__pycache__":
+        if is_safe_repo_directory(target_path, item) and not item.name.startswith("_") and item.name != "__pycache__":
             if (item / "__init__.py").exists() or any(item.rglob("*.py")):
                 submodules[item.name] = item
 
@@ -1555,12 +1586,12 @@ def _analyze_module_dependencies(target_path: Path, module_name: str) -> tuple[l
     submodule_imports: dict[str, set[str]] = defaultdict(set)
     for sub_name, sub_path in submodules.items():
         if sub_path.is_file():
-            imports = _analyze_submodule_imports(sub_path, module_name, list(submodules.keys()))
+            imports = _analyze_submodule_imports(sub_path, module_name, list(submodules.keys()), target_path)
             submodule_imports[sub_name].update(imports)
         else:
             # For directories, analyze all Python files
             for py_file in sub_path.rglob("*.py"):
-                imports = _analyze_submodule_imports(py_file, module_name, list(submodules.keys()))
+                imports = _analyze_submodule_imports(py_file, module_name, list(submodules.keys()), target_path)
                 submodule_imports[sub_name].update(imports)
 
     # Build nodes
@@ -1599,7 +1630,7 @@ def _analyze_module_dependencies(target_path: Path, module_name: str) -> tuple[l
     return nodes, edges
 
 
-def _analyze_submodule_imports(file_path: Path, module_name: str, known_submodules: list[str]) -> set[str]:
+def _analyze_submodule_imports(file_path: Path, module_name: str, known_submodules: list[str], repo_root: Path) -> set[str]:
     """Extract submodule imports from a Python file.
 
     Args:
@@ -1611,8 +1642,7 @@ def _analyze_submodule_imports(file_path: Path, module_name: str, known_submodul
         Set of submodule names imported
     """
     try:
-        with open(file_path, encoding="utf-8") as f:
-            tree = ast.parse(f.read())
+        tree = ast.parse(read_repo_text(repo_root, file_path))
     except (SyntaxError, FileNotFoundError, UnicodeDecodeError):
         return set()
 
@@ -1739,7 +1769,7 @@ def _analyze_repo_dependencies(target_path: Path | None = None) -> tuple[list[De
 
     for module in modules:
         module_dir = src_dir / module
-        if not module_dir.exists():
+        if not is_safe_repo_directory(repo_root, module_dir):
             continue
 
         # Get submodules to exclude from this module's scan (to avoid double counting)
@@ -1748,6 +1778,8 @@ def _analyze_repo_dependencies(target_path: Path | None = None) -> tuple[list[De
 
         def should_include_file(f: Path) -> bool:
             """Check if file should be attributed to this module (not a submodule)."""
+            if not is_safe_repo_file(repo_root, f):
+                return False
             for sm_dir in submodule_dirs:
                 if f.is_relative_to(sm_dir):
                     return False
@@ -1759,7 +1791,7 @@ def _analyze_repo_dependencies(target_path: Path | None = None) -> tuple[list[De
                 continue
             module_file_count[module] += 1
             try:
-                content = py_file.read_text(encoding="utf-8", errors="replace")
+                content = read_repo_text(repo_root, py_file)
                 module_line_count[module] += len(content.splitlines())
                 imports = _analyze_python_imports(py_file, target_path=target_path, known_modules=modules)
                 # Filter out self-imports
@@ -1780,7 +1812,7 @@ def _analyze_repo_dependencies(target_path: Path | None = None) -> tuple[list[De
                     continue
                 module_file_count[module] += 1
                 try:
-                    content = ts_file.read_text(encoding="utf-8", errors="replace")
+                    content = read_repo_text(repo_root, ts_file)
                     module_line_count[module] += len(content.splitlines())
                     imports = _analyze_ts_imports(ts_file, repo_root, modules, path_aliases)
                     imports = {imp for imp in imports if imp != module}
@@ -1801,7 +1833,7 @@ def _analyze_repo_dependencies(target_path: Path | None = None) -> tuple[list[De
                     continue
                 module_file_count[module] += 1
                 try:
-                    content = tsx_file.read_text(encoding="utf-8", errors="replace")
+                    content = read_repo_text(repo_root, tsx_file)
                     module_line_count[module] += len(content.splitlines())
                     imports = _analyze_ts_imports(tsx_file, repo_root, modules, path_aliases)
                     imports = {imp for imp in imports if imp != module}
@@ -1822,7 +1854,7 @@ def _analyze_repo_dependencies(target_path: Path | None = None) -> tuple[list[De
                     continue
                 module_file_count[module] += 1
                 try:
-                    content = js_file.read_text(encoding="utf-8", errors="replace")
+                    content = read_repo_text(repo_root, js_file)
                     module_line_count[module] += len(content.splitlines())
                     imports = _analyze_ts_imports(js_file, repo_root, modules, path_aliases)
                     imports = {imp for imp in imports if imp != module}
@@ -1837,7 +1869,7 @@ def _analyze_repo_dependencies(target_path: Path | None = None) -> tuple[list[De
                     continue
                 module_file_count[module] += 1
                 try:
-                    content = js_file.read_text(encoding="utf-8", errors="replace")
+                    content = read_repo_text(repo_root, js_file)
                     module_line_count[module] += len(content.splitlines())
                     imports = _analyze_ts_imports(js_file, repo_root, modules, path_aliases)
                     module_imports[module].update(imports)
@@ -2060,6 +2092,8 @@ async def get_repo_files(repo_id: str, max_depth: int = 3) -> FileTreeResponse:
             skip_dirs = {".git", "__pycache__", "node_modules", ".venv", "venv", ".idea", ".vscode", "dist", "build"}
             try:
                 for item in sorted(path.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
+                    if not (is_safe_repo_directory(repo_path, item) if item.is_dir() else is_safe_repo_file(repo_path, item)):
+                        continue
                     if item.name.startswith(".") or item.name in skip_dirs:
                         continue
                     if item.is_file() and not item.suffix in {".py", ".ts", ".tsx", ".js", ".jsx", ".json", ".yaml", ".yml", ".md", ".toml"}:
@@ -2093,24 +2127,17 @@ async def get_repo_file_content(repo_id: str, path: str = Query(..., description
     if not repo_path:
         raise _repo_not_found(repo_id)
 
-    # Normalize: no leading slash, resolve and ensure under repo_path
-    clean_path = path.lstrip("/").replace("\\", "/")
-    if not clean_path or ".." in clean_path or clean_path.startswith("/"):
-        raise HTTPException(status_code=400, detail="Invalid file path")
     try:
-        full_path = (repo_path / clean_path).resolve()
-        full_path.relative_to(repo_path.resolve())
-    except (ValueError, OSError):
-        raise HTTPException(status_code=400, detail="Invalid file path")
-    if not full_path.is_file():
-        raise HTTPException(status_code=404, detail="Not a file or not found")
-
-    try:
+        full_path = resolve_repo_file(repo_path, path)
         content = full_path.read_text(encoding="utf-8", errors="replace")
-    except OSError as e:
-        raise HTTPException(status_code=500, detail=f"Cannot read file: {e}")
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except (FileNotFoundError, ValueError) as exc:
+        raise HTTPException(status_code=404, detail="Repository file not found") from exc
+    except OSError as exc:
+        raise HTTPException(status_code=400, detail="Repository file cannot be read") from exc
+    return FileContentResponse(path=path, content=content)
 
-    return FileContentResponse(path=clean_path, content=content)
 
 
 @app.get("/repo/{repo_id}/injection-points", response_model=InjectionPointsResponse, tags=["Repo"])
@@ -2163,7 +2190,7 @@ async def get_injection_points(repo_id: str, limit: int = 10) -> InjectionPoints
         except ValueError:
             return True
         parts = rel.parts
-        return any(p in skip_parts for p in parts)
+        return any(p in skip_parts for p in parts) or not is_safe_repo_file(repo_path, path)
 
     for py_file in repo_path.rglob("*.py"):
         if len(points) >= limit:
@@ -2171,7 +2198,7 @@ async def get_injection_points(repo_id: str, limit: int = 10) -> InjectionPoints
         if should_skip(py_file):
             continue
         try:
-            content = py_file.read_text(encoding="utf-8")
+            content = read_repo_text(repo_path, py_file)
             lines = content.split("\n")
             rel_path = str(py_file.relative_to(repo_path))
             for i, line in enumerate(lines):
@@ -2194,7 +2221,7 @@ async def get_injection_points(repo_id: str, limit: int = 10) -> InjectionPoints
         if ".spec." in ts_file.name or ".test." in ts_file.name:
             continue
         try:
-            content = ts_file.read_text(encoding="utf-8", errors="replace")
+            content = read_repo_text(repo_path, ts_file)
             lines = content.split("\n")
             rel_path = str(ts_file.relative_to(repo_path))
             for i, line in enumerate(lines):
@@ -2246,7 +2273,7 @@ async def get_codebase_insights(repo_id: str) -> CodebaseInsight:
     if pkg_path.exists():
         try:
             import json
-            pkg = json.loads(pkg_path.read_text(encoding="utf-8", errors="replace"))
+            pkg = json.loads(read_repo_text(repo_path, pkg_path))
             deps = {**(pkg.get("dependencies") or {}), **(pkg.get("devDependencies") or {})}
             has_nx = "nx" in deps or (pkg.get("name") == "ghostfolio")
             has_angular = any("angular" in k.lower() for k in deps)
@@ -2256,9 +2283,9 @@ async def get_codebase_insights(repo_id: str) -> CodebaseInsight:
 
     # Detect framework/architecture (Python)
     has_fastapi = (repo_path / "fastapi").is_dir() or any(
-        "fastapi" in f.read_text(encoding="utf-8", errors="ignore").lower()
+        "fastapi" in read_repo_text(repo_path, f).lower()
         for f in repo_path.rglob("*.py")
-        if f.stat().st_size < 100000
+        if is_safe_repo_file(repo_path, f) and f.stat().st_size < 100000
     ) if repo_path.exists() else False
 
     # Generate insights based on analysis
@@ -2529,10 +2556,10 @@ async def execute_tool(tool_name: str, request: ToolExecuteRequest) -> ToolExecu
     try:
         # Execute the tool
         # For now, we use the agent's tools which are async
-        from src.tools import ALL_TOOLS
+        from src.tools import get_all_tools
 
         target_tool = None
-        for t in ALL_TOOLS:
+        for t in get_all_tools():
             if t.name == tool_name:
                 target_tool = t
                 break
@@ -2599,7 +2626,7 @@ async def register_tool(request: ToolRegistrationRequest) -> ToolRegistrationRes
     This endpoint:
     1. Validates the generated code for safety
     2. Persists the tool to disk
-    3. Loads the tool dynamically
+    3. Creates a static tool proxy without executing its source
     4. Reloads the agent to make the tool available
 
     Args:
@@ -3000,7 +3027,7 @@ __all__ = ["{tool_name}"]
 # ============================================================================
 
 
-class VerificationConfigResponse(BaseModel):
+class VerificationConfigResponse(VerificationConfig):
     """Verification configuration response."""
 
     fact_checking: bool = Field(default=True, description="Enable fact checking")
@@ -3017,13 +3044,7 @@ async def get_verification_config() -> VerificationConfigResponse:
     Returns current verification layer settings.
     """
     store = get_verification_config_store()
-    return VerificationConfigResponse(
-        fact_checking=store.get("fact_checking", True),
-        hallucination_detection=store.get("hallucination_detection", True),
-        confidence_scoring=store.get("confidence_scoring", True),
-        hitl_enabled=store.get("hitl_enabled", False),
-        confidence_threshold=store.get("confidence_threshold", 70),
-    )
+    return VerificationConfigResponse.model_validate(store.get_all())
 
 
 @app.put("/verification/config", response_model=VerificationConfigResponse, tags=["Verification"])
@@ -3126,6 +3147,16 @@ class EvalCaseResponse(BaseModel):
     category: str = Field(..., description="Case category")
 
 
+class EvalCriterionResponse(BaseModel):
+    id: str
+    description: str = ""
+    check_type: str = ""
+    expected: Any = None
+    actual: Any = None
+    passed: bool = False
+    error: str | None = None
+
+
 class EvalResultResponse(BaseModel):
     """Eval result response model."""
 
@@ -3134,6 +3165,14 @@ class EvalResultResponse(BaseModel):
     score: float = Field(..., description="Score (0-1)")
     duration_ms: int = Field(..., description="Duration in milliseconds")
     error: str | None = Field(default=None, description="Error message if failed")
+    category: str = "unknown"
+    input: str = ""
+    response: str = ""
+    tool_calls: list[str] = Field(default_factory=list)
+    tool_call_details: list[dict[str, Any]] = Field(default_factory=list)
+    tool_outputs: list[Any] = Field(default_factory=list)
+    confidence: float | None = None
+    criteria_results: list[EvalCriterionResponse] = Field(default_factory=list)
 
 
 class EvalSummaryResponse(BaseModel):
@@ -3144,7 +3183,7 @@ class EvalSummaryResponse(BaseModel):
     failed: int = Field(..., description="Failed cases")
     pass_rate: float = Field(..., description="Pass rate percentage")
     avg_latency_ms: int = Field(..., description="Average latency")
-    hallucination_rate: float = Field(..., description="Hallucination rate percentage")
+    hallucination_rate: float | None = Field(None, description="Null until hallucination rate is measured")
 
 
 class EvalResultsResponse(BaseModel):
@@ -3157,7 +3196,7 @@ class EvalResultsResponse(BaseModel):
 class EvalRunRequest(BaseModel):
     """Request model for running evals with optional config."""
 
-    config: dict[str, Any] | None = Field(
+    config: VerificationConfig | None = Field(
         default=None,
         description="Optional eval configuration (fact_checking, hitl_enabled, etc.)",
     )
@@ -3186,7 +3225,7 @@ async def run_evals_endpoint(request: EvalRunRequest | None = None) -> dict[str,
     """Run all evaluations.
 
     Triggers evaluation run for all test cases.
-    This runs asynchronously and returns a run_id.
+    The response is returned after completion and contains the completed run_id.
 
     Optionally accepts a config object to override verification settings for this run:
     - fact_checking: bool
@@ -3197,12 +3236,12 @@ async def run_evals_endpoint(request: EvalRunRequest | None = None) -> dict[str,
     - strict_mode: bool
     """
     try:
-        config = request.config if request else None
+        config = request.config.model_dump() if request and request.config else None
         if config:
             logger.info(f"Running evals with custom config: {config}")
         run_id = await run_evals_async(config)
         logger.info(f"Evaluation run triggered: {run_id}")
-        return {"run_id": run_id, "status": "started"}
+        return {"run_id": run_id, "status": "completed"}
     except Exception as e:
         logger.error(f"Failed to run evals: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to run evaluations: {str(e)}")
@@ -3228,13 +3267,7 @@ async def get_eval_results() -> EvalResultsResponse:
             hallucination_rate=summary["hallucination_rate"],
         ),
         results=[
-            EvalResultResponse(
-                case_id=r["case_id"],
-                passed=r["passed"],
-                score=r["score"],
-                duration_ms=r["duration_ms"],
-                error=r.get("error"),
-            )
+            EvalResultResponse.model_validate(r)
             for r in formatted["results"]
         ],
     )

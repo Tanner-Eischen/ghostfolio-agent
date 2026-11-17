@@ -17,6 +17,7 @@ Each tool entry contains:
 """
 
 import json
+import re
 import threading
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
@@ -95,9 +96,9 @@ class GeneratedToolStore:
 
     def _get_tool_file_path(self, tool_name: str) -> Path:
         """Get the file path for a tool's source code."""
-        # Sanitize tool name for filesystem
-        safe_name = "".join(c if c.isalnum() or c == "_" else "_" for c in tool_name)
-        return self.storage_dir / f"{safe_name}.py"
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", tool_name):
+            raise ValueError("Tool name must be a valid ASCII identifier of at most 64 characters")
+        return self.storage_dir / f"{tool_name}.py"
 
     def register_tool(
         self,
@@ -170,7 +171,7 @@ class GeneratedToolStore:
                 return False
 
             entry_data = registry[name]
-            file_path = Path(entry_data.get("file_path", ""))
+            file_path = self._get_tool_file_path(entry_data.get("name", ""))
 
             # Remove from registry
             del registry[name]
@@ -246,7 +247,7 @@ class GeneratedToolStore:
             registry = self._read_registry()
             # Remove all source files
             for entry_data in registry.values():
-                file_path = Path(entry_data.get("file_path", ""))
+                file_path = self._get_tool_file_path(entry_data.get("name", ""))
                 if file_path.exists():
                     file_path.unlink()
             # Clear registry

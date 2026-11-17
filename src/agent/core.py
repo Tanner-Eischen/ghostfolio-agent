@@ -5,24 +5,26 @@ assistant that uses LangGraph to provide natural language access to
 portfolio analysis, risk assessment, and financial insights.
 """
 
+import asyncio
 import time
 import uuid
+from contextlib import suppress
 from datetime import datetime, timedelta
 from typing import Any
 
 from langchain.agents import create_agent
-from langchain_openai import ChatOpenAI
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
-from langgraph.checkpoint.memory import MemorySaver
+from langchain_openai import ChatOpenAI
 from langsmith import traceable
 from langsmith.run_helpers import get_current_run_tree
 
 from src.agent.prompts import SYSTEM_PROMPT
-from src.tools import CORE_TOOLS, get_all_tools
+from src.tools import get_all_tools
 from src.utils.config import get_settings
 from src.utils.logging import get_logger
+from src.utils.session_coordination import get_session_coordinator
 from src.utils.session_store import SessionStore
-from src.utils.tracing import configure_langsmith, get_trace_url, is_tracing_enabled, TraceContext
+from src.utils.tracing import configure_langsmith, get_trace_url
 from src.utils.usage_tracker import log_usage
 from src.verification import VerificationPipeline
 
@@ -96,8 +98,9 @@ class GhostfolioAgent:
         temperature: float = 0.0,
         max_tokens: int = 4096,
         use_verification: bool = True,
-        verification_strict_mode: bool = False,
+        verification_strict_mode: bool | None = None,
         enable_tracing: bool = True,
+        verification_config: dict[str, Any] | None = None,
     ) -> None:
         """Initialize the Ghostfolio Agent.
 
@@ -138,13 +141,13 @@ class GhostfolioAgent:
             self.llm,
             self.tools,
             system_prompt=SYSTEM_PROMPT,
-            checkpointer=MemorySaver(),
         )
 
         # Initialize verification pipeline
         self.use_verification = use_verification
         self.verification = VerificationPipeline(
             strict_mode=verification_strict_mode,
+            config=verification_config,
         ) if use_verification else None
 
         # Conversation history (in-memory cache); persisted via SessionStore
@@ -152,6 +155,9 @@ class GhostfolioAgent:
         self._session_last_accessed: dict[str, datetime] = {}
         self._session_ttl = timedelta(hours=24)  # Sessions expire after 24 hours
         self._session_store = SessionStore()
+        self._session_coordinator = get_session_coordinator(self._session_store.storage_dir)
+        self._session_locks = self._session_coordinator.locks
+        self._session_versions = self._session_coordinator.versions
 
         self.logger.info(
             f"GhostfolioAgent initialized with {len(self.tools)} tools, "
@@ -184,13 +190,13 @@ class GhostfolioAgent:
         self._session_last_accessed[session_id] = datetime.now()
 
     def _ensure_session_loaded(self, session_id: str) -> None:
-        """Load session from persistent store into memory if not already present."""
-        if session_id in self._conversation_history:
-            return
+        """Refresh from the source of truth, including writes by replaced agents."""
         messages = self._session_store.get_history(session_id)
         if messages:
             self._conversation_history[session_id] = list(messages)
             self._session_last_accessed[session_id] = datetime.now()
+        else:
+            self._conversation_history.pop(session_id, None)
 
     @traceable(name="agent_chat", run_type="chain")
     async def chat(self, message: str) -> str:
@@ -252,6 +258,19 @@ class GhostfolioAgent:
         user_id: str | None = None,
         context: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        """Serialize turns per session; persisted history is the only state owner."""
+        session_id = session_id or str(uuid.uuid4())
+        lock = self._session_locks.setdefault(session_id, asyncio.Lock())
+        async with lock:
+            return await self._chat_with_context(message, session_id, user_id, context)
+
+    async def _chat_with_context(
+        self,
+        message: str,
+        session_id: str | None = None,
+        user_id: str | None = None,
+        context: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """Send a message with session context.
 
         Args:
@@ -265,6 +284,7 @@ class GhostfolioAgent:
         """
         if not session_id:
             session_id = str(uuid.uuid4())
+        session_version = self._session_versions.get(session_id, 0)
 
         # Cleanup expired sessions on each request (lightweight operation)
         self._cleanup_expired_sessions()
@@ -314,7 +334,7 @@ class GhostfolioAgent:
         if session_id in self._conversation_history:
             messages.extend(self._conversation_history[session_id])
 
-        user_message = HumanMessage(content=safe_message)
+        user_message = HumanMessage(content=safe_message, id=str(uuid.uuid4()))
         messages.append(user_message)
 
         # Build config with context
@@ -344,6 +364,12 @@ class GhostfolioAgent:
 
             # Extract response
             response_messages = result.get("messages", [])
+            # The graph returns input history too. Only messages after this turn's
+            # unique human message belong to current tool usage and verification.
+            for index, msg in enumerate(response_messages):
+                if msg.id == user_message.id:
+                    response_messages = response_messages[index + 1:]
+                    break
             response_text = ""
             tool_calls = []
             tool_outputs = []
@@ -379,10 +405,8 @@ class GhostfolioAgent:
                         for k in ("total_value", "overall_risk_score", "risk_score", "data_age_seconds"):
                             m = re.search(rf"\b{k}=(-?\d+(?:\.\d+)?)", content)
                             if m:
-                                try:
+                                with suppress(ValueError):
                                     parsed[k] = float(m.group(1))
-                                except ValueError:
-                                    pass
 
                         # Extract timestamp-ish fields for freshness checks
                         for k in ("timestamp", "as_of", "last_updated", "date"):
@@ -447,21 +471,8 @@ class GhostfolioAgent:
             verification_report = None
             verification_start_time = time.time()
             if self.use_verification and self.verification:
-                # If tools were called but outputs weren't captured, create synthetic output
+                # Never use the answer itself as evidence for its own correctness.
                 effective_tool_outputs = tool_outputs
-                if not tool_outputs and tool_calls:
-                    # Tools were invoked - extract numbers from response for fact checking
-                    import re
-                    response_numbers = re.findall(r'\$?([\d,]+(?:\.\d+)?)\%?', response_text)
-                    extracted_values = [float(n.replace(',', '')) for n in response_numbers if n.replace(',', '').replace('.', '').isdigit()]
-
-                    effective_tool_outputs = [{
-                        "tool_used": True,
-                        "tools": [tc.get("tool") for tc in tool_calls],
-                        # Include extracted numbers for fact checker to verify against
-                        "extracted_values": extracted_values[:10],  # Limit to 10 values
-                        "total_value": extracted_values[0] if extracted_values else None,
-                    }]
 
                 # Pass first portfolio-like tool output for constraint validation (total_value >= 0)
                 response_data = None
@@ -478,25 +489,6 @@ class GhostfolioAgent:
             verification_end_time = time.time()
             timing_breakdown["verification_time_ms"] = round((verification_end_time - verification_start_time) * 1000, 2)
 
-            # Update history - store all messages including tool calls and responses
-            # to avoid OpenAI error about tool_call_ids without responses
-            if session_id not in self._conversation_history:
-                self._conversation_history[session_id] = []
-            self._conversation_history[session_id].append(user_message)
-            
-            # Store all response messages (AIMessage with tool_calls, ToolMessages, final AIMessage)
-            # This preserves the tool_call_id -> ToolMessage pairing that OpenAI requires
-            for msg in response_messages:
-                if isinstance(msg, (AIMessage, ToolMessage)):
-                    self._conversation_history[session_id].append(msg)
-
-            # Persist to disk so history survives restarts
-            self._session_store.save_history(
-                session_id,
-                self._conversation_history[session_id],
-                self._session_last_accessed[session_id].isoformat(),
-            )
-
             processing_time = time.time() - start_time
 
             # Estimate tool time as portion of LLM time (rough heuristic)
@@ -510,11 +502,11 @@ class GhostfolioAgent:
             out = {
                 "message": response_text,
                 "session_id": session_id,
-                "confidence": verification_report.confidence_score if verification_report else 100.0,
-                "confidence_level": verification_report.confidence_level if verification_report else "HIGH",
+                "confidence": verification_report.confidence_score if verification_report else None,
+                "confidence_level": verification_report.confidence_level if verification_report else "NOT_SCORED",
                 "tool_calls": tool_calls,
                 "tool_outputs": tool_outputs,  # Always include tool outputs for transparency
-                "verification_passed": verification_report.passed if verification_report else True,
+                "verification_passed": verification_report.passed if verification_report else False,
                 "requires_escalation": verification_report.escalation.requires_escalation if verification_report else False,
                 "escalation_triggers": verification_report.escalation.triggers if verification_report else [],
                 "run_id": run_id,
@@ -526,6 +518,25 @@ class GhostfolioAgent:
                     "timing_breakdown": timing_breakdown,
                 },
             }
+            if last_ai_message is not None:
+                last_ai_message.response_metadata["ghostfolio"] = {
+                    key: out[key] for key in (
+                        "confidence", "confidence_level", "verification_passed",
+                        "requires_escalation", "escalation_triggers", "run_id",
+                    )
+                }
+                last_ai_message.response_metadata["ghostfolio"]["tool_calls"] = [
+                    {"name": call["tool"], "args": call["input"]} for call in tool_calls
+                ]
+            # A clear issued while the model was running must not resurrect data.
+            if self._session_versions.get(session_id, 0) == session_version:
+                history = messages + [
+                    msg for msg in response_messages if isinstance(msg, (AIMessage, ToolMessage))
+                ]
+                self._conversation_history[session_id] = history
+                self._session_store.save_history(
+                    session_id, history, self._session_last_accessed[session_id].isoformat(),
+                )
             return out
 
         except Exception as e:
@@ -609,6 +620,7 @@ class GhostfolioAgent:
 
     def clear_conversation(self, session_id: str) -> bool:
         """Clear conversation history for a session (memory and persistent store)."""
+        self._session_versions[session_id] = self._session_versions.get(session_id, 0) + 1
         removed_from_store = self._session_store.delete_session(session_id)
         if session_id in self._conversation_history:
             del self._conversation_history[session_id]
@@ -639,7 +651,6 @@ class GhostfolioAgent:
                 self.llm,
                 self.tools,
                 system_prompt=SYSTEM_PROMPT,
-                checkpointer=MemorySaver(),
             )
 
             self.logger.info(f"Reloaded tools: {len(self.tools)} tools available")

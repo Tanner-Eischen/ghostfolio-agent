@@ -1,7 +1,7 @@
 """Yahoo Finance API Client for market data."""
 
-import asyncio
-from datetime import datetime, timedelta
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -148,14 +148,14 @@ class YahooFinanceClient:
 
     BASE_URL = "https://query1.finance.yahoo.com"
 
-    def __init__(self, use_mock: bool = False) -> None:
+    def __init__(self, use_mock: bool | None = None) -> None:
         """Initialize Yahoo Finance client.
 
         Args:
             use_mock: Whether to use mock data for development
         """
         settings = get_settings()
-        self._use_mock = use_mock or settings.use_mock_data
+        self._use_mock = settings.use_mock_data if use_mock is None else use_mock
         self._cache = get_cache()
 
         self._client = httpx.AsyncClient(
@@ -173,6 +173,15 @@ class YahooFinanceClient:
 
         logger.info(f"YahooFinanceClient initialized (mock={self._use_mock})")
 
+    @staticmethod
+    def _refresh_age(data: dict[str, Any]) -> dict[str, Any]:
+        result = deepcopy(data)
+        updated = result.get("last_updated")
+        if updated and not result.get("is_mock"):
+            stamp = datetime.fromisoformat(updated.replace("Z", "+00:00"))
+            result["data_age_seconds"] = max(0, int((datetime.now(timezone.utc) - stamp).total_seconds()))
+        return result
+
     async def get_quote(self, symbols: list[str]) -> list[dict[str, Any]]:
         """Get current quotes for symbols.
 
@@ -189,79 +198,42 @@ class YahooFinanceClient:
         symbols = [s.upper() for s in symbols]
 
         if self._use_mock:
-            logger.debug(f"Returning mock quotes for {symbols}")
-            results = []
-            for symbol in symbols:
-                if symbol in MOCK_QUOTES:
-                    results.append({**MOCK_QUOTES[symbol], "data_age_seconds": 0})
-                else:
-                    # Generate generic mock data for unknown symbols
-                    results.append({
-                        "symbol": symbol,
-                        "name": f"{symbol} Inc.",
-                        "price": 100.00,
-                        "change": 0.00,
-                        "change_percent": 0.00,
-                        "volume": 1000000,
-                        "market_cap": None,
-                        "pe_ratio": None,
-                        "day_high": 101.00,
-                        "day_low": 99.00,
-                        "open": 100.00,
-                        "previous_close": 100.00,
-                        "currency": "USD",
-                        "exchange": "UNKNOWN",
-                        "last_updated": datetime.utcnow().isoformat(),
-                        "data_age_seconds": 0,
-                    })
-            return results
-
-        # Check cache
-        cache_key = f"yahoo:quotes:{','.join(sorted(symbols))}"
-        cached = self._cache.get(cache_key)
-        if cached:
-            logger.debug(f"Returning cached quotes for {symbols}")
-            return cached
-
-        try:
-            # Yahoo Finance v8 API for quotes
-            symbols_str = ",".join(symbols)
-            response = await self._client.get(
-                "/v8/finance/chart/",
-                params={
-                    "symbols": symbols_str,
-                    "interval": "1d",
-                    "range": "1d",
-                },
-            )
-
-            if response.status_code == 429:
-                raise RateLimitError("Yahoo Finance rate limit exceeded")
-
-            if response.status_code != 200:
-                logger.warning(f"Yahoo Finance API error: {response.status_code}")
-                # Fall back to mock data
-                return await self._get_mock_quotes(symbols)
-
-            data = response.json()
-            results = self._parse_quotes_response(data, symbols)
-
-            # Cache results
-            self._cache.set(cache_key, results, ttl=60)  # 1 minute cache
-
-            logger.info(f"Retrieved quotes for {len(results)} symbols")
-            return results
-
-        except httpx.RequestError as e:
-            logger.warning(f"Yahoo Finance request error: {e}, falling back to mock")
             return await self._get_mock_quotes(symbols)
 
+        cache_key = f"yahoo:quotes:{','.join(sorted(symbols))}"
+        cached = self._cache.get(cache_key)
+        if cached is not None:
+            return [self._refresh_age(quote) for quote in cached]
+
+        results = []
+        try:
+            # The chart endpoint is per symbol; a symbols query on /chart/ is not a quote endpoint.
+            for symbol in symbols:
+                response = await self._client.get(
+                    f"/v8/finance/chart/{symbol}",
+                    params={"interval": "1d", "range": "1d"},
+                )
+                if response.status_code == 429:
+                    raise RateLimitError("Yahoo Finance rate limit exceeded")
+                if response.status_code == 404:
+                    raise SymbolNotFoundError(f"Symbol not found: {symbol}")
+                if response.status_code != 200:
+                    raise YahooFinanceError(f"Yahoo Finance unavailable (HTTP {response.status_code})")
+                quotes = self._parse_quotes_response(response.json(), [symbol])
+                if not quotes or any(q["symbol"].upper() != symbol for q in quotes):
+                    raise SymbolNotFoundError(f"No quote available for {symbol}")
+                results.extend(quotes)
+        except (httpx.RequestError, ValueError, TypeError, KeyError) as exc:
+            raise YahooFinanceError("Yahoo Finance quote data unavailable") from exc
+        self._cache.set(cache_key, deepcopy(results))
+        return results
+
     async def _get_mock_quotes(self, symbols: list[str]) -> list[dict[str, Any]]:
-        """Get mock quotes as fallback."""
+        """Get synthetic quotes only when explicitly using mock mode."""
         results = []
         for symbol in symbols:
             if symbol.upper() in MOCK_QUOTES:
-                results.append({**MOCK_QUOTES[symbol.upper()], "data_age_seconds": 0})
+                results.append({**MOCK_QUOTES[symbol.upper()], "data_age_seconds": 0, "is_mock": True})
             else:
                 results.append({
                     "symbol": symbol.upper(),
@@ -278,6 +250,7 @@ class YahooFinanceClient:
                     "previous_close": 100.00,
                     "currency": "USD",
                     "exchange": "UNKNOWN",
+                    "is_mock": True,
                     "last_updated": datetime.utcnow().isoformat(),
                     "data_age_seconds": 0,
                 })
@@ -287,14 +260,20 @@ class YahooFinanceClient:
         """Parse Yahoo Finance quotes response."""
         results = []
 
-        chart_data = data.get("chart", {}).get("result", [])
+        chart_data = data.get("chart", {}).get("result") or []
 
         for item in chart_data:
             meta = item.get("meta", {})
             symbol = meta.get("symbol", "")
 
             # Get current price from regularMarketPrice
-            price = meta.get("regularMarketPrice", 0)
+            price = meta.get("regularMarketPrice")
+            if not isinstance(price, (int, float)) or isinstance(price, bool):
+                raise YahooFinanceError("Yahoo Finance response has no valid price")
+            market_time = meta.get("regularMarketTime")
+            if not isinstance(market_time, (int, float)):
+                raise YahooFinanceError("Yahoo Finance response has no observation timestamp")
+            observed = datetime.fromtimestamp(market_time, timezone.utc)
             prev_close = meta.get("previousClose", 0)
             change = price - prev_close if price and prev_close else 0
             change_percent = (change / prev_close * 100) if prev_close else 0
@@ -314,8 +293,9 @@ class YahooFinanceClient:
                 "previous_close": prev_close,
                 "currency": meta.get("currency", "USD"),
                 "exchange": meta.get("exchangeName", "UNKNOWN"),
-                "last_updated": datetime.utcnow().isoformat(),
-                "data_age_seconds": 0,
+                "last_updated": observed.isoformat(),
+                "data_age_seconds": max(0, int((datetime.now(timezone.utc) - observed).total_seconds())),
+                "is_mock": False,
             })
 
         return results
@@ -344,6 +324,8 @@ class YahooFinanceClient:
                 "start_date": (datetime.utcnow() - timedelta(days=days)).strftime("%Y-%m-%d"),
                 "end_date": datetime.utcnow().strftime("%Y-%m-%d"),
                 "data_age_seconds": 0,
+                "is_mock": True,
+                "last_updated": datetime.now(timezone.utc).isoformat(),
             }
 
         # Check cache
@@ -351,7 +333,7 @@ class YahooFinanceClient:
         cached = self._cache.get(cache_key)
         if cached:
             logger.debug(f"Returning cached historical data for {symbol}")
-            return cached
+            return self._refresh_age(cached)
 
         try:
             # Calculate date range
@@ -374,34 +356,19 @@ class YahooFinanceClient:
                 raise RateLimitError("Yahoo Finance rate limit exceeded")
 
             if response.status_code != 200:
-                logger.warning(f"Yahoo Finance API error: {response.status_code}")
-                # Fall back to mock data
-                return {
-                    "symbol": symbol,
-                    "data": self._generate_mock_historical(days),
-                    "start_date": start_date.strftime("%Y-%m-%d"),
-                    "end_date": end_date.strftime("%Y-%m-%d"),
-                    "data_age_seconds": 0,
-                }
+                raise YahooFinanceError(f"Yahoo Finance unavailable (HTTP {response.status_code})")
 
             data = response.json()
             result = self._parse_historical_response(data, symbol, days)
 
             # Cache results
-            self._cache.set(cache_key, result, ttl=300)  # 5 minute cache
+            self._cache.set(cache_key, deepcopy(result))  # 5 minute cache
 
             logger.info(f"Retrieved {len(result.get('data', []))} historical data points for {symbol}")
             return result
 
-        except httpx.RequestError as e:
-            logger.warning(f"Yahoo Finance request error: {e}")
-            return {
-                "symbol": symbol,
-                "data": self._generate_mock_historical(days),
-                "start_date": (datetime.utcnow() - timedelta(days=days)).strftime("%Y-%m-%d"),
-                "end_date": datetime.utcnow().strftime("%Y-%m-%d"),
-                "data_age_seconds": 0,
-            }
+        except (httpx.RequestError, ValueError, TypeError, KeyError, IndexError) as exc:
+            raise YahooFinanceError("Yahoo Finance historical data unavailable") from exc
 
     def _generate_mock_historical(self, days: int) -> list[dict[str, Any]]:
         """Generate mock historical data."""
@@ -431,7 +398,10 @@ class YahooFinanceClient:
         self, data: dict[str, Any], symbol: str, days: int
     ) -> dict[str, Any]:
         """Parse Yahoo Finance historical response."""
-        result = data.get("chart", {}).get("result", [{}])[0]
+        results = data.get("chart", {}).get("result") or []
+        if not results:
+            raise SymbolNotFoundError(f"No historical data for {symbol}")
+        result = results[0]
         meta = result.get("meta", {})
         timestamps = result.get("timestamp", [])
         indicators = result.get("indicators", {}).get("quote", [{}])[0]
@@ -451,13 +421,18 @@ class YahooFinanceClient:
             except (IndexError, TypeError):
                 continue
 
+        if not historical_data:
+            raise YahooFinanceError(f"No usable historical prices for {symbol}")
+        observed = datetime.fromtimestamp(timestamps[-1], timezone.utc)
         return {
             "symbol": symbol,
             "name": meta.get("shortName", symbol),
             "data": historical_data,
             "start_date": timestamps[0] if timestamps else None,
             "end_date": timestamps[-1] if timestamps else None,
-            "data_age_seconds": 0,
+            "data_age_seconds": max(0, int((datetime.now(timezone.utc) - observed).total_seconds())),
+            "last_updated": observed.isoformat(),
+            "is_mock": False,
         }
 
     async def search(self, query: str) -> list[dict[str, Any]]:

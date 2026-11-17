@@ -35,6 +35,22 @@ jobs:
       - name: Run backend tests
         run: python -m pytest -q
 
+      - name: Validate legacy evaluation dataset
+        run: python -m evals.run_evals --validate
+
+      - name: Exercise paired outcome benchmark offline
+        env:
+          LANGSMITH_TRACING: "false"
+          LANGCHAIN_TRACING_V2: "false"
+        run: python -m evals.benchmark --repetitions 2 --require-candidate-pass --fail-on-regression --output evals/results/ci-outcomes
+
+      - name: Upload outcome comparison evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: outcome-comparison
+          path: evals/results/ci-outcomes/
+
   frontend:
     runs-on: ubuntu-latest
     steps:
@@ -60,6 +76,10 @@ jobs:
         working-directory: frontend
         run: npm run lint
 
+      - name: Run frontend regression tests
+        working-directory: frontend
+        run: npm test
+
       - name: Build frontend
         working-directory: frontend
         run: npm run build
@@ -81,3 +101,21 @@ jobs:
 
       - name: Build ${{ matrix.service }} image
         run: docker build --file "${{ matrix.dockerfile }}" --tag "ghostfolio-agent-${{ matrix.service }}:ci" .
+
+  generated-tool-sandbox:
+    needs: backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install test dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Build isolated generated-tool runtime
+        run: docker build -f Dockerfile.generated-tool -t ghostfolio-generated-tools:local .
+      - name: Exercise synchronous and asynchronous tools in Docker
+        env:
+          REQUIRE_DOCKER_SANDBOX: "1"
+        run: python -m pytest tests/test_tools/test_generated_security.py -m integration -q --no-cov

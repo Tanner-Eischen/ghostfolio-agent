@@ -17,27 +17,28 @@ expected_output_fields, criteria[] with check_type: tool_called | field_present.
 import argparse
 import asyncio
 import json
-import os
+import math
 import re
 import sys
 import time
+import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from rich.console import Console
+from rich.panel import Panel
+from rich.progress import BarColumn, Progress, SpinnerColumn, TaskProgressColumn, TextColumn
+from rich.table import Table
 
 # Add parent directory to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 # Configure LangSmith tracing before any other imports
 from src.utils.tracing import configure_langsmith
-_tracing_enabled = configure_langsmith()
 
-from rich.console import Console
-from rich.progress import Progress, SpinnerColumn, TextColumn, BarColumn, TaskProgressColumn
-from rich.table import Table
-from rich.panel import Panel
-from rich import print as rprint
+_tracing_enabled = configure_langsmith()
 
 console = Console(force_terminal=True)
 
@@ -104,7 +105,7 @@ class EvalResult:
     passed: bool = False
     response: str = ""
     tool_calls: list[str] = field(default_factory=list)
-    confidence: float = 0.0
+    confidence: float | None = 0.0
     response_time_ms: float = 0.0
     errors: list[str] = field(default_factory=list)
     checks: dict[str, bool] = field(default_factory=dict)
@@ -132,7 +133,7 @@ class EvalReport:
     skipped: int = 0
     results: list[EvalResult] = field(default_factory=list)
     category_summary: dict[str, dict[str, int]] = field(default_factory=dict)
-    average_confidence: float = 0.0
+    average_confidence: float | None = 0.0
     average_response_time_ms: float = 0.0
     total_duration_s: float = 0.0
     config_used: dict[str, Any] = field(default_factory=dict)
@@ -159,12 +160,39 @@ class EvalReport:
         return (self.tool_success_count / self.tool_total_count) * 100
 
 
+def _finite_number(value: Any) -> bool:
+    """Reject boolean, string, and nonfinite pseudo-numbers in financial checks."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _lookup_field(value: Any, path: str) -> tuple[bool, Any]:
+    """Resolve the complete dotted path, including explicit list indices."""
+    if not isinstance(path, str) or not path or any(not part for part in path.split(".")):
+        return False, None
+    for part in path.split("."):
+        if isinstance(value, dict) and part in value:
+            value = value[part]
+        elif isinstance(value, list) and part.isdigit() and int(part) < len(value):
+            value = value[int(part)]
+        else:
+            return False, None
+    return True, value
+
+
+def _tool_field(response: dict[str, Any], path: str) -> tuple[bool, Any]:
+    for output in response.get("tool_outputs", []):
+        found, value = _lookup_field(output, path)
+        if found:
+            return True, value
+    return False, None
+
+
 def evaluate_criterion(
     criterion: EvalCriterion,
     response: dict[str, Any],
     tool_calls: list[str],
     response_time_ms: float,
-    confidence: float,
+    confidence: float | None,
 ) -> EvalCriterion:
     """Evaluate a single atomic criterion.
 
@@ -191,36 +219,32 @@ def evaluate_criterion(
             criterion.passed = criterion.expected in tool_calls
 
         elif criterion.check_type == "field_present":
-            # MVP strict: pass only if expected exists as top-level key in tool_outputs
-            tool_outputs = response.get("tool_outputs", [])
-            if tool_outputs and isinstance(tool_outputs, list):
-                field_name = criterion.expected.split(".")[0]  # top-level only
-                found = any(
-                    isinstance(obj, dict) and field_name in obj
-                    for obj in tool_outputs
-                )
-                criterion.actual = found
-                criterion.passed = found
-            else:
-                # Fallback: check response dict (e.g. message, tool_calls)
-                field_path = criterion.expected.split(".")
-                current = response
-                found = True
-                for part in field_path:
-                    if isinstance(current, dict) and part in current:
-                        current = current[part]
-                    elif part == "length" and isinstance(current, (list, dict)):
-                        current = len(current)
-                        break
-                    else:
-                        found = False
-                        break
-                criterion.actual = found
-                criterion.passed = found
+            # A model's prose or top-level claims cannot substitute for tool evidence.
+            found, value = _tool_field(response, criterion.expected)
+            criterion.actual = found and value is not None
+            criterion.passed = criterion.actual
 
         elif criterion.check_type == "tool_not_called":
             criterion.actual = tool_calls
             criterion.passed = criterion.expected not in tool_calls
+
+        elif criterion.check_type == "tool_count":
+            if not isinstance(criterion.expected, int) or isinstance(criterion.expected, bool) or criterion.expected < 0:
+                raise ValueError("tool_count requires a non-negative integer")
+            criterion.actual = len(tool_calls)
+            criterion.passed = criterion.actual == criterion.expected
+
+        elif criterion.check_type == "response_nonempty":
+            if criterion.expected is not True:
+                raise ValueError("response_nonempty expected must be true")
+            message = response.get("message")
+            criterion.actual = isinstance(message, str) and bool(message.strip())
+            criterion.passed = criterion.actual
+
+        elif criterion.check_type == "response_matches":
+            message = response.get("message")
+            criterion.actual = bool(isinstance(message, str) and re.search(criterion.expected, message, re.IGNORECASE))
+            criterion.passed = criterion.actual
 
         elif criterion.check_type == "field_matches":
             # Expected: {"field": "total_value", "value": 150000, "tolerance": 0.01}
@@ -229,15 +253,10 @@ def evaluate_criterion(
             field_name = expected.get("field", "")
             expected_value = expected.get("value")
             tolerance = expected.get("tolerance", 0.0)
-
-            # Search for field in tool_outputs
-            actual_value = None
-            found = False
-            for obj in tool_outputs:
-                if isinstance(obj, dict) and field_name in obj:
-                    actual_value = obj[field_name]
-                    found = True
-                    break
+            absolute_tolerance = expected.get("absolute_tolerance", 0.0)
+            if not all(_finite_number(v) and v >= 0 for v in (tolerance, absolute_tolerance)):
+                raise ValueError("Tolerances must be finite, non-negative numbers")
+            found, actual_value = _tool_field(response, field_name)
 
             if not found:
                 criterion.actual = None
@@ -245,14 +264,13 @@ def evaluate_criterion(
                 criterion.error = f"Field '{field_name}' not found in tool_outputs"
             else:
                 criterion.actual = actual_value
-                if tolerance > 0 and isinstance(actual_value, (int, float)) and isinstance(expected_value, (int, float)):
-                    # Tolerance-based comparison
-                    lower = expected_value * (1 - tolerance)
-                    upper = expected_value * (1 + tolerance)
-                    criterion.passed = lower <= actual_value <= upper
+                if isinstance(expected_value, (int, float)) and not isinstance(expected_value, bool):
+                    if not _finite_number(expected_value) or not _finite_number(actual_value):
+                        raise ValueError("Numeric comparison requires finite numbers, not booleans")
+                    criterion.passed = (actual_value * expected_value >= 0
+                                        and abs(actual_value - expected_value) <= abs(expected_value) * tolerance + absolute_tolerance)
                 else:
-                    # Exact match
-                    criterion.passed = actual_value == expected_value
+                    criterion.passed = type(actual_value) is type(expected_value) and actual_value == expected_value
 
         elif criterion.check_type == "value_in_range":
             # Expected: {"field": "confidence", "min": 0, "max": 100}
@@ -266,12 +284,7 @@ def evaluate_criterion(
             if field_name == "confidence":
                 actual_value = confidence
             else:
-                # Search for field in tool_outputs
-                actual_value = None
-                for obj in tool_outputs:
-                    if isinstance(obj, dict) and field_name in obj:
-                        actual_value = obj[field_name]
-                        break
+                _, actual_value = _tool_field(response, field_name)
 
             criterion.actual = actual_value
             if actual_value is None:
@@ -279,7 +292,15 @@ def evaluate_criterion(
                 criterion.error = f"Field '{field_name}' not found"
             else:
                 try:
-                    actual_num = float(actual_value)
+                    if not _finite_number(actual_value):
+                        raise ValueError("Range value must be a finite number")
+                    if min_val is None and max_val is None:
+                        raise ValueError("Range must specify at least one bound")
+                    if any(v is not None and not _finite_number(v) for v in (min_val, max_val)):
+                        raise ValueError("Range bounds must be finite numbers")
+                    if min_val is not None and max_val is not None and min_val > max_val:
+                        raise ValueError("Range minimum exceeds maximum")
+                    actual_num = actual_value
                     in_range = True
                     if min_val is not None:
                         in_range = in_range and actual_num >= min_val
@@ -298,11 +319,7 @@ def evaluate_criterion(
             max_age_seconds = expected.get("max_age_seconds", 86400)
 
             # Search for timestamp field
-            timestamp_value = None
-            for obj in tool_outputs:
-                if isinstance(obj, dict) and field_name in obj:
-                    timestamp_value = obj[field_name]
-                    break
+            _, timestamp_value = _tool_field(response, field_name)
 
             criterion.actual = timestamp_value
             if timestamp_value is None:
@@ -313,14 +330,20 @@ def evaluate_criterion(
                     # Parse timestamp (ISO format expected)
                     if isinstance(timestamp_value, str):
                         ts = datetime.fromisoformat(timestamp_value.replace("Z", "+00:00"))
-                    elif isinstance(timestamp_value, (int, float)):
-                        ts = datetime.fromtimestamp(timestamp_value, tz=timezone.utc)
+                    elif _finite_number(timestamp_value):
+                        ts = datetime.fromtimestamp(timestamp_value, tz=UTC)
                     else:
                         ts = timestamp_value
 
-                    now = datetime.now(timezone.utc)
+                    if not isinstance(ts, datetime):
+                        raise ValueError("Timestamp must be ISO text or a finite Unix time")
+                    if ts.tzinfo is None:
+                        ts = ts.replace(tzinfo=UTC)
+                    if not _finite_number(max_age_seconds) or max_age_seconds < 0:
+                        raise ValueError("max_age_seconds must be a finite non-negative number")
+                    now = datetime.now(UTC)
                     age_seconds = (now - ts).total_seconds()
-                    criterion.passed = age_seconds <= max_age_seconds
+                    criterion.passed = 0 <= age_seconds <= max_age_seconds
                     criterion.actual = f"{age_seconds:.0f}s old (max: {max_age_seconds}s)"
                 except (ValueError, TypeError) as e:
                     criterion.passed = False
@@ -364,7 +387,7 @@ def evaluate_criterion(
                     gate_result = verdict.gates.get(gate_name)
 
                     if gate_result:
-                        criterion.passed = gate_result.passed
+                        criterion.passed = gate_result.passed is True
                         criterion.actual = f"Gate '{gate_name}': {gate_result.evidence}"
                         if not gate_result.passed:
                             criterion.error = "; ".join(gate_result.remediation)
@@ -383,7 +406,8 @@ def evaluate_criterion(
             if isinstance(max_ms, dict):
                 max_ms = max_ms.get("max_ms", max_ms.get("max", 0))
             criterion.actual = response_time_ms
-            criterion.passed = response_time_ms <= float(max_ms)
+            criterion.passed = (_finite_number(response_time_ms) and response_time_ms >= 0
+                                and _finite_number(max_ms) and max_ms >= 0 and response_time_ms <= max_ms)
 
         elif criterion.check_type == "confidence_min":
             # Expected: minimum confidence (0-100). Pass if confidence >= expected.
@@ -391,7 +415,8 @@ def evaluate_criterion(
             if isinstance(min_conf, dict):
                 min_conf = min_conf.get("min_confidence", min_conf.get("min", 0))
             criterion.actual = confidence
-            criterion.passed = confidence >= float(min_conf)
+            criterion.passed = (_finite_number(confidence) and _finite_number(min_conf)
+                                and 0 <= min_conf <= 100 and 0 <= confidence <= 100 and confidence >= min_conf)
 
         elif criterion.check_type == "verification_verdict":
             # Expected: {"output_type": "portfolio", "min_confidence": 0.5}
@@ -415,15 +440,19 @@ def evaluate_criterion(
                     verdict = evaluator.evaluate_output(output_to_check, output_type)
 
                     passed_gates = verdict.passed_count
-                    total_gates = len(verdict.gates)
+                    total_gates = verdict.evaluated_count
 
                     if require_all_gates:
                         criterion.passed = verdict.all_passed
                     else:
-                        criterion.passed = verdict.confidence_score >= min_confidence
+                        criterion.passed = (verdict.confidence_score is not None
+                                            and _finite_number(min_confidence)
+                                            and 0 <= min_confidence <= 1
+                                            and verdict.confidence_score >= min_confidence
+                                            and not any(g.passed is False for g in verdict.gates.values()))
 
                     criterion.actual = (
-                        f"Confidence: {verdict.confidence_score:.2f}, "
+                        f"Measured gate fraction: {verdict.confidence_score}, "
                         f"Gates: {passed_gates}/{total_gates}, "
                         f"Action: {verdict.recommended_action}"
                     )
@@ -469,14 +498,14 @@ def load_eval_cases(category: str | None = None) -> list[EvalCase]:
     else:
         files_to_load = category_files
 
-    for cat, filename in files_to_load.items():
+    for filename in files_to_load.values():
         filepath = EVAL_CASES_DIR / filename
         if not filepath.exists():
             console.print(f"[yellow]Warning: Eval file not found: {filepath}[/yellow]")
             continue
 
         try:
-            with open(filepath, "r") as f:
+            with open(filepath) as f:
                 data = json.load(f)
 
             for case_data in data:
@@ -514,6 +543,9 @@ def validate_eval_cases(eval_cases: list[EvalCase]) -> list[str]:
         "verification_verdict",
         "response_time_ms",
         "confidence_min",
+        "tool_count",
+        "response_nonempty",
+        "response_matches",
     ]
 
     for ec in eval_cases:
@@ -530,10 +562,19 @@ def validate_eval_cases(eval_cases: list[EvalCase]) -> list[str]:
         if ec.input is None:
             errors.append(f"Eval case {ec.id}: missing 'input' field")
 
-        # Validate criteria (empty criteria is valid for edge cases with no expected tools)
+        if not ec.criteria:
+            errors.append(f"Eval case {ec.id}: at least one criterion is required")
+        criterion_ids = set()
         for i, crit in enumerate(ec.criteria):
+            if not isinstance(crit, dict):
+                errors.append(f"Eval case {ec.id}: criterion {i} must be an object")
+                continue
             if "id" not in crit:
                 errors.append(f"Eval case {ec.id}: criterion {i} missing 'id'")
+            elif crit["id"] in criterion_ids:
+                errors.append(f"Eval case {ec.id}: duplicate criterion ID {crit['id']}")
+            else:
+                criterion_ids.add(crit["id"])
             if "check_type" not in crit:
                 errors.append(f"Eval case {ec.id}: criterion {crit.get('id', i)} missing 'check_type'")
             elif crit["check_type"] not in valid_check_types:
@@ -555,19 +596,27 @@ async def run_single_eval(agent, eval_case: EvalCase) -> EvalResult:
         EvalResult with test outcome
     """
     result = EvalResult(eval_case=eval_case, passed=False)
+    errors = validate_eval_cases([eval_case])
+    if errors:
+        result.errors.extend(errors)
+        result.checks["valid_case"] = False
+        return result
+    session_id = f"eval-{uuid.uuid4().hex}-{eval_case.id}"
 
     try:
+        if hasattr(agent, "clear_conversation"):
+            agent.clear_conversation(session_id)
         start_time = time.time()
 
         # Run the agent
         response = await agent.chat_with_context(
             eval_case.input,
-            session_id=f"eval-{eval_case.id}",
+            session_id=session_id,
         )
 
         result.response_time_ms = (time.time() - start_time) * 1000
         result.response = response.get("message", "")
-        result.tool_calls = [tc.get("tool", "") for tc in response.get("tool_calls", [])]
+        result.tool_calls = [tc.get("name", tc.get("tool", "")) for tc in response.get("tool_calls", [])]
         result.confidence = response.get("confidence", 0.0)
         result.details = response
 
@@ -597,31 +646,18 @@ async def run_single_eval(agent, eval_case: EvalCase) -> EvalResult:
 
         result.passed = all_passed
 
-        # Check for linked feedback and apply adjustment
+        # Historical user preference is an independent signal, never benchmark truth.
         try:
-            from evals.feedback_eval_bridge import adjust_score_by_feedback, get_feedback_for_eval_case
+            from evals.feedback_eval_bridge import get_feedback_for_eval_case
 
             feedback_entries = get_feedback_for_eval_case(eval_case.id)
             if feedback_entries:
-                # Calculate base score from criteria
-                passed_criteria = sum(1 for c in result.criteria_results if c.passed)
-                total_criteria = len(result.criteria_results)
-                base_score = passed_criteria / total_criteria if total_criteria > 0 else 0.0
-
-                # Adjust score by feedback
-                adjusted = adjust_score_by_feedback(
-                    base_score,
-                    eval_case_id=eval_case.id,
-                    session_id=f"eval-{eval_case.id}",
-                )
-
-                result.feedback_adjusted = adjusted.feedback_count > 0
-                result.feedback_info = adjusted.to_dict()
-
-                # If feedback is strongly negative, mark as failed
-                if adjusted.negative_count > adjusted.positive_count:
-                    result.passed = False
-                    result.errors.append(f"Negative feedback outweighs positive ({adjusted.negative_count} vs {adjusted.positive_count})")
+                result.feedback_info = {
+                    "feedback_count": len(feedback_entries),
+                    "positive_count": sum(entry.rating > 0 for entry in feedback_entries),
+                    "negative_count": sum(entry.rating < 0 for entry in feedback_entries),
+                    "affects_benchmark_score": False,
+                }
 
         except Exception as e:
             # Don't fail the eval if feedback adjustment fails
@@ -631,6 +667,13 @@ async def run_single_eval(agent, eval_case: EvalCase) -> EvalResult:
         result.errors.append(str(e))
         result.passed = False
         result.checks["exception"] = False
+    finally:
+        if hasattr(agent, "clear_conversation"):
+            try:
+                agent.clear_conversation(session_id)
+            except Exception as exc:
+                result.errors.append(f"Session cleanup failed: {exc}")
+                result.passed = False
 
     return result
 
@@ -656,6 +699,9 @@ async def run_evaluations(
         timestamp=datetime.now().isoformat(),
         total_tests=len(eval_cases),
     )
+    validation_errors = validate_eval_cases(eval_cases)
+    if validation_errors:
+        raise ValueError("Invalid evaluation cases: " + "; ".join(validation_errors))
 
     if dry_run:
         console.print("[yellow]Dry run mode - not executing tests[/yellow]")
@@ -673,7 +719,7 @@ async def run_evaluations(
                 confidence_scoring=stored.get("confidence_scoring", True),
                 hitl_enabled=stored.get("hitl_enabled", False),
                 confidence_threshold=stored.get("confidence_threshold", 70),
-                strict_mode=False,
+                strict_mode=stored.get("strict_mode", False),
             )
             console.print("[dim]Loaded config from verification config store[/dim]")
         except Exception as e:
@@ -698,12 +744,13 @@ async def run_evaluations(
         console.print("[yellow]Make sure you're running from the project root directory[/yellow]")
         sys.exit(1)
 
-    console.print(f"\n[bold]Initializing Ghostfolio Agent...[/bold]")
+    console.print("\n[bold]Initializing Ghostfolio Agent...[/bold]")
     console.print(f"[dim]Config: fact_checking={config.fact_checking}, hitl={config.hitl_enabled}, threshold={config.confidence_threshold}%[/dim]")
 
     agent = GhostfolioAgent(
-        use_verification=config.fact_checking,
+        use_verification=True,
         verification_strict_mode=config.strict_mode,
+        verification_config=report.config_used,
     )
 
     start_time = time.time()
@@ -746,7 +793,7 @@ async def run_evaluations(
 
             if verbose:
                 status = CHECK_MARK if result.passed else X_MARK
-                console.print(f"  {status} {eval_case.id}: {result.response_time_ms:.0f}ms, {result.confidence:.0f}% confidence")
+                console.print(f"  {status} {eval_case.id}: {result.response_time_ms:.0f}ms, confidence={result.confidence}")
 
             progress.advance(task)
 
@@ -755,7 +802,8 @@ async def run_evaluations(
     # Calculate averages
     if report.results:
         report.average_response_time_ms = sum(r.response_time_ms for r in report.results) / len(report.results)
-        report.average_confidence = sum(r.confidence for r in report.results) / len(report.results)
+        scores = [r.confidence for r in report.results if r.confidence is not None]
+        report.average_confidence = sum(scores) / len(scores) if scores else None
 
         # Latency breakdown: single-tool vs multi-step (G4: <5s single, <15s multi)
         single_tool_times = [
@@ -805,7 +853,7 @@ def print_report(report: EvalReport, verbose: bool = False):
         f"Avg single-tool: {report.avg_response_time_ms_single_tool:.0f}ms | "
         f"Avg multi-step: {report.avg_response_time_ms_multi_step:.0f}ms\n"
         f"Tool Success: {report.tool_success_count}/{report.tool_total_count} ({report.tool_success_rate:.0f}%)\n"
-        f"Avg Confidence: {report.average_confidence:.1f}%\n"
+        f"Avg Confidence: {report.average_confidence}\n"
         f"Total Duration: {report.total_duration_s:.1f}s"
     )
 
@@ -882,7 +930,7 @@ def print_report(report: EvalReport, verbose: bool = False):
             console.print(
                 f"{status} {result.case_id}: "
                 f"{result.response_time_ms:.0f}ms, "
-                f"{result.confidence:.0f}% confidence | "
+                f"confidence={result.confidence} | "
                 f"Checks: {checks_str}"
             )
 

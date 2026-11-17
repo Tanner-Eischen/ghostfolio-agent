@@ -6,7 +6,7 @@ MVP eval cases for the Ghostfolio Agent. All cases use the atomic criteria schem
 
 ```
 eval_cases/
-└── mvp_evals.json    # MVP suite (10+ cases)
+└── mvp_evals.json    # Legacy routing/shape smoke suite (75 cases)
 ```
 
 ## Case Categories
@@ -52,11 +52,27 @@ Each eval case must use this format:
 ### Check Types
 
 - **tool_called**: `expected` = tool name. Pass if that tool appears in the list of tools invoked.
-- **field_present**: `expected` = field name. Pass **only** if the field exists as a **top-level key** in at least one structured object in `tool_outputs` for that run. Natural-language response text does not count.
+- **field_present**: `expected` = dotted field path (for example `holdings.0.value`). Pass only if the complete path exists with a non-null value in a structured `tool_outputs` object. Natural-language text and top-level response claims do not substitute for tool evidence.
+- **field_matches**: `expected` = `{field, value, tolerance?, absolute_tolerance?}`. Numeric comparisons require finite numbers, reject booleans, and use `abs(actual-reference) <= abs(reference)*tolerance + absolute_tolerance`. Tolerances must be finite and nonnegative. Other values require matching types and exact equality.
+- **tool_count**: `expected` = nonnegative integer; checks the number of tool invocations, including zero-tool scenarios.
+- **response_nonempty**: `expected` = `true`; rejects silent/whitespace-only answers.
+- **response_matches**: `expected` = case-insensitive regular expression; a lexical smoke check for clarification, redirection, or refusal. This does **not** establish semantic safety or answer correctness.
+- **timestamp_fresh**: requires an observed ISO/Unix timestamp within the specified maximum age; future timestamps fail.
+- **verification_gate**: an explicitly requested skipped gate fails its criterion. Missing independent evidence is `not_evaluated`, never a passed cross-source comparison.
+- **verification_verdict**: excludes unmeasured gates from the measured pass fraction and rejects any measured gate failure. `require_all_gates=true` additionally requires every gate to have run. The pass fraction is descriptive, not a calibrated correctness probability.
 
 ### Pass Rule
 
 Overall case pass = all criteria pass (AND across criteria).
+Every case must have at least one criterion. The 12 previously empty cases now
+require a nonempty response, no unwarranted tool access, and an explicit lexical
+behavior check. These legacy smoke checks supplement the outcome benchmark;
+they are not a claim that all 75 cases measure financial correctness.
+
+Each invocation has a unique session and clears that session before and after
+execution. Historical user feedback is recorded separately and cannot change a
+benchmark pass/fail verdict. Cleanup failures fail the run instead of silently
+leaving evaluation conversations in application history.
 
 ## Usage
 

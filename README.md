@@ -41,7 +41,16 @@ Requirements: Docker and Docker Compose.
 cp .env.example .env
 ```
 
-Set `OPENAI_API_KEY` in `.env`. Leave `USE_MOCK_DATA=true` if you do not have a Ghostfolio instance.
+Set `OPENAI_API_KEY` and a random `API_ACCESS_TOKEN` of at least 32 characters in `.env`.
+Generate the owner token with `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+Enter that token in the frontend sign-in form. Leave `USE_MOCK_DATA=true` if you do not have a Ghostfolio instance.
+
+This application supports one trusted owner per deployment. All private API routes
+(including documentation and administrative operations) require `Authorization: Bearer <API_ACCESS_TOKEN>`.
+Only `/health` and CORS preflight are public; an unconfigured token returns 503 on protected routes.
+Do not share the owner token between unrelated users. Run one backend worker; request limits and
+session serialization are process-local. Multi-user or multi-worker deployments require a shared
+authorization, rate-limit, and persistence layer.
 
 ```bash
 docker compose up --build
@@ -65,6 +74,7 @@ uvicorn src.api.routes:app --reload --port 8002
 ```
 
 On Windows, activate the environment with `.venv\Scripts\activate`.
+Configure `.env` and the owner token as described above before using the API or frontend.
 
 ### Frontend
 
@@ -105,6 +115,24 @@ See the interactive FastAPI documentation at `/docs` for the full API.
 
 ## Test and build
 
+The [outcome evaluation harness](evals/benchmark/README.md) adds versioned synthetic
+financial scenarios, mutation-tested graders, and reproducible paired experiments:
+
+```bash
+python -m evals.benchmark --repetitions 5 --require-candidate-pass --fail-on-regression
+```
+
+The default comparison is explicitly an offline policy demonstration. Real model
+comparisons require configured model identifiers and `--allow-paid`. Reports keep
+per-scenario outcomes, errors, traces, uncertainty, source/data hashes, and unknown
+costs distinct.
+See the [recorded offline comparison](docs/evaluations/offline-demo-2026-11-16/REPORT.md)
+for a complete example with per-scenario results and failure evidence.
+The [real-model comparison notes](docs/REAL_MODEL_COMPARISON_2026-11-16.md) include
+observed OpenRouter free-model runs, the issues they uncovered, and the final
+repeated baseline/candidate results. The comparison reports distinguish verified
+financial outcomes from optional-output adherence and preserve original failures.
+
 Backend:
 
 ```bash
@@ -119,6 +147,7 @@ cd frontend
 npm ci
 npm audit --omit=dev --audit-level=high
 npm run lint
+npm test
 npm run build
 ```
 
@@ -134,11 +163,24 @@ The CI workflow runs these checks and builds both Docker images.
 | `GHOSTFOLIO_ACCESS_TOKEN` | For live data | Server-side Ghostfolio token |
 | `LANGSMITH_API_KEY` | No | LangSmith traces |
 | `COINGECKO_API_KEY` | No | Higher CoinGecko rate limits |
-| `SECRET_KEY` | Production | Application secret |
+| `API_ACCESS_TOKEN` | Yes | Random single-owner bearer token, at least 32 characters |
+| `REPO_ALLOWED_ROOTS` | No | Allowed local repository roots; empty disables local attachment |
+| `GENERATED_TOOL_EXECUTION_ENABLED` | No | Opt into isolated Docker tool execution; default false |
 | `CORS_ORIGINS` | Production | Comma-separated frontend origins |
 | `BACKEND_URL` | Frontend container | FastAPI URL used by Nginx |
 
 The complete list and local defaults are in [.env.example](.env.example).
+
+Live market-data failures return explicit errors; synthetic data is only available in
+mock mode and is labeled `is_mock`. Verification confidence is heuristic and is null
+when scoring is disabled. Disabling human review preserves detected warnings but
+does not request escalation. Evaluation requests return `completed` after finishing,
+and unmeasured hallucination rates remain null.
+
+Local repository reads reject hidden/secret files, symlinks, path escapes, and oversized
+files even inside allowed roots. Generated Python is never imported into the API
+process. See [the security and verification changes](docs/AUDIT_FIXES_2026-11-16.md)
+for sandbox setup and regression coverage.
 
 ## Deployment
 

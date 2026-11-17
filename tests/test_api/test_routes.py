@@ -9,10 +9,10 @@ from fastapi.testclient import TestClient
 
 
 @pytest.fixture
-def client():
+def client(api_credentials):
     """Create a test client."""
     from src.api.routes import app
-    return TestClient(app)
+    return TestClient(app, headers=api_credentials)
 
 
 @pytest.fixture

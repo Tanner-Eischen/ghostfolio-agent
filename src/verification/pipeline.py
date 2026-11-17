@@ -15,8 +15,8 @@ run in parallel where possible to reduce wall-clock time.
 """
 
 import asyncio
-from datetime import datetime, timezone, timedelta
-from typing import Any, Literal
+from datetime import UTC, datetime
+from typing import Any
 
 from langsmith import traceable
 from pydantic import BaseModel, Field
@@ -26,8 +26,8 @@ from src.utils.logging import get_logger
 from src.verification.confidence import (
     ConfidenceAssessment,
     ConfidenceScorer,
-    ESCALATION_THRESHOLD,
 )
+from src.verification.config import VerificationConfig
 from src.verification.constraints import (
     ConstraintValidationResult,
     ConstraintValidator,
@@ -55,7 +55,7 @@ class VerificationReport(BaseModel):
 
     # Overall status
     passed: bool = Field(description="Whether verification passed")
-    confidence_score: float = Field(ge=0, le=100, description="Overall confidence score")
+    confidence_score: float | None = Field(ge=0, le=100, description="Heuristic confidence; null when disabled")
     confidence_level: str = Field(description="Confidence level text")
 
     # Component results
@@ -112,6 +112,7 @@ class VerificationPipeline:
         self,
         confidence_threshold: float | None = None,
         strict_mode: bool | None = None,
+        config: dict[str, Any] | None = None,
     ) -> None:
         """Initialize verification pipeline.
 
@@ -123,18 +124,28 @@ class VerificationPipeline:
         self.confidence_scorer = ConfidenceScorer()
         self.constraint_validator = ConstraintValidator()
 
-        # Read from config store if not explicitly provided
-        config_store = get_verification_config_store()
-        self.confidence_threshold = (
-            confidence_threshold
-            if confidence_threshold is not None
-            else config_store.get("confidence_threshold", ESCALATION_THRESHOLD)
+        self._config = VerificationConfig.model_validate(config) if config is not None else None
+        self._threshold_override = confidence_threshold
+        self._strict_override = strict_mode
+
+    def _effective_config(self) -> VerificationConfig:
+        config = self._config or VerificationConfig.model_validate(
+            get_verification_config_store().get_all()
         )
-        self.strict_mode = (
-            strict_mode
-            if strict_mode is not None
-            else config_store.get("strict_mode", False)
-        )
+        overrides = {}
+        if self._threshold_override is not None:
+            overrides["confidence_threshold"] = self._threshold_override
+        if self._strict_override is not None:
+            overrides["strict_mode"] = self._strict_override
+        return config.model_copy(update=overrides)
+
+    @property
+    def confidence_threshold(self) -> float:
+        return self._effective_config().confidence_threshold
+
+    @property
+    def strict_mode(self) -> bool:
+        return self._effective_config().strict_mode
 
     @traceable(name="verification_pipeline_verify", run_type="chain")
     async def verify(
@@ -163,6 +174,7 @@ class VerificationPipeline:
             VerificationReport with all check results
         """
         start_time = datetime.utcnow()
+        config = self._effective_config()
 
         logger.info(f"Starting verification pipeline for query: {query[:50]}...")
 
@@ -198,11 +210,16 @@ class VerificationPipeline:
             return await self._check_market_data_freshness(tool_outputs)
 
         async def _citations() -> CitationCheckResult | None:
-            if not tool_outputs:
+            if not tool_outputs or not config.hallucination_detection:
                 return None
             return await self.fact_checker.extract_and_verify_citations(
                 response, tool_outputs
             )
+
+        async def _facts() -> list[FactCheckResult]:
+            if not config.fact_checking:
+                return []
+            return await self._run_fact_checks(response, tool_outputs)
 
         (
             (_mw, _mt),
@@ -210,7 +227,7 @@ class VerificationPipeline:
             citation_result,
         ) = await asyncio.gather(
             _market_freshness(),
-            self._run_fact_checks(response, tool_outputs),
+            _facts(),
             _citations(),
         )
         market_warnings.extend(_mw)
@@ -222,9 +239,10 @@ class VerificationPipeline:
         )
 
         # 5. Calculate confidence score
-        confidence_assessment = await self.confidence_scorer.calculate_confidence(
-            response, tool_outputs, verification_results
-        )
+        if config.confidence_scoring:
+            confidence_assessment = await self.confidence_scorer.calculate_confidence(
+                response, tool_outputs, verification_results
+            )
 
         # 6. Check for escalation triggers
         escalation = self._check_escalation(
@@ -234,6 +252,7 @@ class VerificationPipeline:
             tool_outputs,
             portfolio_triggers=portfolio_triggers,
             market_triggers=market_triggers,
+            confidence_threshold=config.confidence_threshold,
         )
 
         # Calculate processing time
@@ -247,18 +266,30 @@ class VerificationPipeline:
             warnings.extend(constraint_result.warnings)
         warnings.extend(portfolio_warnings)
         warnings.extend(market_warnings)
+        warnings.extend(escalation.triggers)
 
         # Determine overall pass/fail
         passed = self._determine_pass(
             confidence_assessment,
             constraint_result,
             escalation,
+            strict_mode=config.strict_mode,
         )
+        if any(not result.is_accurate for result in fact_check_results):
+            passed = False
+        if citation_result and citation_result.unverified_claims:
+            passed = False
+        if not (response_data or config.fact_checking or config.confidence_scoring
+                or (config.hallucination_detection and tool_outputs)):
+            passed = False
+            warnings.append("Verification checks are disabled; response is not verified")
+        # Detection remains visible even if the owner has disabled manual review.
+        escalation.requires_escalation = config.hitl_enabled and bool(escalation.triggers)
 
         report = VerificationReport(
             passed=passed,
-            confidence_score=confidence_assessment.score,
-            confidence_level=confidence_assessment.level,
+            confidence_score=confidence_assessment.score if confidence_assessment else None,
+            confidence_level=confidence_assessment.level if confidence_assessment else "NOT_SCORED",
             constraint_result=constraint_result,
             fact_check_results=fact_check_results,
             citation_result=citation_result,
@@ -272,7 +303,7 @@ class VerificationPipeline:
 
         logger.info(
             f"Verification complete: passed={passed}, "
-            f"confidence={confidence_assessment.score:.1f}%, "
+            f"confidence={report.confidence_score}, "
             f"escalation={escalation.requires_escalation}"
         )
 
@@ -421,7 +452,7 @@ class VerificationPipeline:
         """
         # Split into sentences
         import re
-        sentences = re.split(r'[.!?]+', text)
+        sentences = re.split(r'(?<!\d)[.!?]+|[.!?]+(?!\d)', text)
 
         claim_keywords = [
             "total", "value", "worth", "price", "cost", "amount",
@@ -530,7 +561,7 @@ class VerificationPipeline:
         max_age_hours = 1
         escalate_age_hours = 24
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         for obj in tool_outputs:
             if not isinstance(obj, dict):
@@ -550,12 +581,12 @@ class VerificationPipeline:
 
             try:
                 if isinstance(ts_val, (int, float)):
-                    ts = datetime.fromtimestamp(ts_val, tz=timezone.utc)
+                    ts = datetime.fromtimestamp(ts_val, tz=UTC)
                 else:
                     ts_str = str(ts_val).replace("Z", "+00:00")
                     ts = datetime.fromisoformat(ts_str)
                 if ts.tzinfo is None:
-                    ts = ts.replace(tzinfo=timezone.utc)
+                    ts = ts.replace(tzinfo=UTC)
             except (ValueError, TypeError):
                 warnings.append("MARKET_DATA_TIMESTAMP_MISSING: could not parse timestamp")
                 continue
@@ -571,12 +602,13 @@ class VerificationPipeline:
 
     def _check_escalation(
         self,
-        confidence: ConfidenceAssessment,
+        confidence: ConfidenceAssessment | None,
         constraint_result: ConstraintValidationResult | None,
         citation_result: CitationCheckResult | None,
         tool_outputs: list[dict[str, Any]],
         portfolio_triggers: list[str] | None = None,
         market_triggers: list[str] | None = None,
+        confidence_threshold: float | None = None,
     ) -> EscalationStatus:
         """Check if human escalation is required.
 
@@ -599,7 +631,8 @@ class VerificationPipeline:
         severity = "NONE"
 
         # Check confidence threshold
-        if confidence.score < self.confidence_threshold:
+        threshold = self.confidence_threshold if confidence_threshold is None else confidence_threshold
+        if confidence is not None and confidence.score < threshold:
             triggers.append(f"Low confidence: {confidence.score:.1f}%")
             severity = "MEDIUM"
 
@@ -650,9 +683,10 @@ class VerificationPipeline:
 
     def _determine_pass(
         self,
-        confidence: ConfidenceAssessment,
+        confidence: ConfidenceAssessment | None,
         constraint_result: ConstraintValidationResult | None,
         escalation: EscalationStatus,
+        strict_mode: bool | None = None,
     ) -> bool:
         """Determine overall verification pass/fail.
 
@@ -665,7 +699,7 @@ class VerificationPipeline:
             True if verification passed
         """
         # In strict mode, any issue fails
-        if self.strict_mode:
+        if self.strict_mode if strict_mode is None else strict_mode:
             if constraint_result and not constraint_result.is_valid:
                 return False
             if escalation.requires_escalation:
@@ -683,10 +717,7 @@ class VerificationPipeline:
 
         # For MVP: Only fail on extremely low confidence (< 20)
         # This allows responses with tools used to pass even if confidence scoring is imperfect
-        if confidence.score < 20:
-            return False
-
-        return True
+        return confidence is None or confidence.score >= 20
 
 
 __all__ = [

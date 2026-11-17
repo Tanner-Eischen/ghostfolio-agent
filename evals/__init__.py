@@ -15,17 +15,12 @@ Usage:
     python evals/run_evals.py -v --save          # Verbose + save report
 """
 
-from evals.run_evals import (
-    EvalCase,
-    EvalCriterion,
-    EvalReport,
-    EvalResult,
-    load_eval_cases,
-    print_report,
-    run_evaluations,
-    save_report,
-    validate_eval_cases,
-)
+def __getattr__(name):
+    """Keep benchmark imports offline and free of legacy tracing side effects."""
+    if name in __all__:
+        from evals import run_evals
+        return getattr(run_evals, name)
+    raise AttributeError(name)
 
 __all__ = [
     "EvalCase",

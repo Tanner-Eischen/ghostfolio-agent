@@ -9,7 +9,6 @@ Functions:
 - get_latest_results(): Get the most recent eval results
 """
 
-import asyncio
 import json
 from datetime import datetime
 from pathlib import Path
@@ -39,7 +38,7 @@ def list_eval_cases() -> list[dict[str, Any]]:
     mvp_path = EVAL_CASES_DIR / "mvp_evals.json"
     if mvp_path.exists():
         try:
-            with open(mvp_path, "r") as f:
+            with open(mvp_path) as f:
                 data = json.load(f)
             for case in data:
                 cases.append({
@@ -89,7 +88,7 @@ def get_latest_results() -> dict[str, Any] | None:
         return None
 
     try:
-        with open(results_files[0], "r") as f:
+        with open(results_files[0]) as f:
             return json.load(f)
     except Exception as e:
         logger.error(f"Failed to load eval results: {e}")
@@ -113,7 +112,7 @@ def format_results_for_api(results: dict[str, Any]) -> dict[str, Any]:
                 "failed": 0,
                 "pass_rate": 0.0,
                 "avg_latency_ms": 0,
-                "hallucination_rate": 0.0,
+                "hallucination_rate": None,
             },
             "results": [],
         }
@@ -161,7 +160,7 @@ def format_results_for_api(results: dict[str, Any]) -> dict[str, Any]:
             "failed": summary.get("failed", 0),
             "pass_rate": summary.get("pass_rate", 0.0),
             "avg_latency_ms": int(summary.get("average_response_time_ms", 0)),
-            "hallucination_rate": 0.0,  # Not tracked in current implementation
+            "hallucination_rate": None,  # Unmeasured, never imply a perfect result.
         },
         "results": formatted_results,
     }
@@ -185,7 +184,7 @@ async def run_evals_async(config: dict[str, Any] | None = None) -> str:
         The run ID (timestamp-based)
     """
     # Import here to avoid circular imports
-    from evals.run_evals import load_eval_cases, run_evaluations, save_report, EvalConfig
+    from evals.run_evals import EvalConfig, load_eval_cases, run_evaluations, save_report
 
     # Generate run ID
     run_id = datetime.now().strftime("%Y%m%d_%H%M%S")

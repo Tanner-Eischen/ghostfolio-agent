@@ -9,16 +9,15 @@ src/tools/__init__.py and loads generated tools from disk,
 extracting schemas and descriptions.
 """
 
-import importlib.util
-import sys
-from pathlib import Path
 from typing import Any
 
-from langchain_core.tools import BaseTool
+from langchain_core.tools import BaseTool, StructuredTool
 
 from src.tools import CORE_TOOLS
 from src.tools.code_validator import validate_generated_tool
 from src.tools.generated_store import get_generated_tool_store, GeneratedToolEntry
+from src.tools.sandbox import execute_generated_tool, tool_input_schema
+from src.utils.config import get_settings
 from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -54,7 +53,7 @@ def list_tools() -> list[dict[str, Any]]:
             "name": tool.name,
             "description": tool.description,
             "parameters": _extract_parameters(tool),
-            "status": "active",
+            "status": "active" if get_settings().generated_tool_execution_enabled else "disabled",
             "source": "generated",
         }
         tools.append(tool_info)
@@ -128,47 +127,21 @@ def load_generated_tools() -> list[BaseTool]:
 
 
 def _load_tool_from_entry(entry: GeneratedToolEntry) -> BaseTool | None:
-    """Load a tool from a GeneratedToolEntry.
-
-    Args:
-        entry: The tool entry to load
-
-    Returns:
-        BaseTool instance or None if loading fails
-    """
-    global _generated_tools_cache
-
-    # Check cache first
-    if entry.name in _generated_tools_cache:
-        return _generated_tools_cache[entry.name]
-
-    try:
-        # Create a module from the code
-        module_name = f"generated_tool_{entry.name}"
-        spec = importlib.util.spec_from_loader(module_name, loader=None)
-        if spec is None or spec.loader is None:
-            logger.error(f"Failed to create module spec for tool {entry.name}")
-            return None
-
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[module_name] = module
-
-        # Execute the code in the module
-        exec(entry.generated_code, module.__dict__)
-
-        # Find the tool function (decorated with @tool)
-        for attr_name in dir(module):
-            attr = getattr(module, attr_name)
-            if isinstance(attr, BaseTool):
-                _generated_tools_cache[entry.name] = attr
-                logger.info(f"Loaded generated tool: {entry.name}")
-                return attr
-
-        logger.warning(f"No @tool decorator found in generated tool {entry.name}")
+    """Construct a sandbox proxy from static metadata; never execute source here."""
+    validation = validate_generated_tool(entry.generated_code)
+    if not validation.valid or validation.tool_name != entry.name:
+        logger.warning("Invalid generated tool metadata for %s", entry.name)
         return None
+    try:
+        schema = tool_input_schema(entry)
 
-    except Exception as e:
-        logger.error(f"Failed to load generated tool {entry.name}: {e}")
+        async def invoke(**kwargs: Any) -> Any:
+            return await execute_generated_tool(entry, kwargs)
+
+        return StructuredTool(name=entry.name, description=entry.description or validation.tool_description or entry.name,
+                              args_schema=schema, coroutine=invoke)
+    except (ValueError, TypeError) as exc:
+        logger.warning("Could not construct generated tool %s: %s", entry.name, exc)
         return None
 
 
@@ -200,6 +173,11 @@ def register_generated_tool(
     # Use extracted name from code if not provided
     actual_name = validation.tool_name or name
 
+    if actual_name != name:
+        return False, "Requested tool name must match the decorated function name"
+    if any(tool.name == actual_name for tool in CORE_TOOLS):
+        return False, "Generated tools cannot replace core tools"
+
     # Store the tool
     store = get_generated_tool_store()
     try:
@@ -216,7 +194,7 @@ def register_generated_tool(
     # Clear cache to force reload
     clear_tool_cache()
 
-    # Load the tool to verify it works
+    # Validate the static proxy, without running generated code
     tool = _load_tool_from_entry(entry)
     if tool is None:
         store.unregister_tool(actual_name)
@@ -275,7 +253,7 @@ def _extract_parameters(tool: Any) -> dict[str, Any]:
 
     # Try to get from args_schema
     if hasattr(tool, "args_schema") and tool.args_schema:
-        schema = tool.args_schema.schema()
+        schema = tool.args_schema if isinstance(tool.args_schema, dict) else tool.args_schema.model_json_schema()
         properties = schema.get("properties", {})
         required = schema.get("required", [])
 
@@ -313,7 +291,7 @@ def _get_args_schema(tool: Any) -> dict[str, Any] | None:
         JSON schema dict or None
     """
     if hasattr(tool, "args_schema") and tool.args_schema:
-        return tool.args_schema.schema()
+        return tool.args_schema if isinstance(tool.args_schema, dict) else tool.args_schema.model_json_schema()
     return None
 
 

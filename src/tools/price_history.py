@@ -33,6 +33,7 @@ class OHLCPoint(BaseModel):
 class SymbolPriceHistory(BaseModel):
     """Price history for one symbol."""
 
+    is_mock: bool = Field(default=False, description="True means synthetic demo prices")
     symbol: str = Field(description="Asset symbol")
     name: str = Field(description="Display name")
     data_source: str = Field(description="Yahoo Finance or CoinGecko")
@@ -49,6 +50,7 @@ class SymbolPriceHistory(BaseModel):
 class PriceHistoryResult(BaseModel):
     """Result of price history lookup."""
 
+    errors: dict[str, str] = Field(default_factory=dict, description="Unavailable symbols and failure reasons")
     histories: list[SymbolPriceHistory] = Field(description="Per-symbol price history")
     total_symbols: int = Field(description="Number of symbols requested")
     successful: int = Field(description="Number of successful lookups")
@@ -125,6 +127,7 @@ async def price_history(
     crypto_symbols, stock_symbols = classify_symbols(symbols)
     histories: list[SymbolPriceHistory] = []
     sources_used: set[str] = set()
+    errors: dict[str, str] = {}
 
     # Crypto: CoinGecko OHLC
     for symbol in crypto_symbols:
@@ -152,6 +155,7 @@ async def price_history(
                     symbol=symbol,
                     name=symbol.title(),
                     data_source="CoinGecko",
+                    is_mock=any(p.get("is_mock", False) for p in ohlc_list),
                     period_days=cg_days,
                     data=points,
                     period_return_pct=period_return,
@@ -162,6 +166,7 @@ async def price_history(
             sources_used.add("CoinGecko")
         except Exception as e:
             logger.warning(f"Price history failed for {symbol}: {e}")
+            errors[symbol] = "Historical data unavailable"
 
     # Stocks: Yahoo Finance historical
     for symbol in stock_symbols:
@@ -186,6 +191,7 @@ async def price_history(
                     symbol=symbol,
                     name=raw.get("name", symbol),
                     data_source="Yahoo Finance",
+                    is_mock=raw.get("is_mock", False),
                     period_days=period_days,
                     data=points,
                     period_return_pct=period_return,
@@ -196,8 +202,10 @@ async def price_history(
             sources_used.add("Yahoo Finance")
         except Exception as e:
             logger.warning(f"Price history failed for {symbol}: {e}")
+            errors[symbol] = "Historical data unavailable"
 
     result = PriceHistoryResult(
+        errors=errors,
         histories=histories,
         total_symbols=total_symbols,
         successful=len(histories),

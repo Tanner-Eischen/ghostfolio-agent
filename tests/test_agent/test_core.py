@@ -248,6 +248,9 @@ class TestConversationHistory:
                     HumanMessage(content="Hello"),
                     AIMessage(content="Hi!"),
                 ]
+                agent._session_store.save_history(
+                    "test-session", agent._conversation_history["test-session"], "2026-11-16T00:00:00",
+                )
 
                 history = agent.get_conversation_history("test-session")
 
