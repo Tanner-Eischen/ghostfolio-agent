@@ -2,7 +2,9 @@
 
 ## What was tested
 
-The [cloud evaluation](evaluations/cloud-qwen/REPORT.md) compares public revision `3afbf8c` with the original RC1 ZIP. It contains 40 scenarios, three repeats on each revision and 240 attempts. The full score includes application errors. RC2 contains subsequent corrections. The report separates replaying captured drafts from sending a new request to a live model.
+The [RC2 live study](evaluations/rc2-live/REPORT.md) evaluated the published ZIP with six repeats of 40 synthetic scenarios. The automatic grader matched 226/240 attempts. The first three repeats matched 112/120 and the second three matched 114/120. The [interactive report](https://tanner-eischen.github.io/assets/downloads/ghostfolio-rc2-live.html) shows individual answers and where the app corrected a draft.
+
+The [earlier cloud evaluation](evaluations/cloud-qwen/REPORT.md) compares public revision `3afbf8c` with the original RC1 ZIP. It contains 40 scenarios, three repeats on each revision and 240 attempts. The full score includes application errors. RC2 contains subsequent corrections. The report separates replaying captured drafts from sending a new request to a live model.
 
 The [Docker installation record](INSTALL_CHECK.md) covers the source ZIP, a real disposable account on Ghostfolio 3.107.0, and both supported Docker network configurations. All test holdings were fictional. The [tested RC2 archive](https://tanner-eischen.github.io/assets/downloads/ghostfolio-agent-0.2.0-rc.2.zip) is distributed with its [SHA-256 checksum](https://tanner-eischen.github.io/assets/downloads/ghostfolio-agent-0.2.0-rc.2.zip.sha256).
 

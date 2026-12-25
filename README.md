@@ -2,7 +2,7 @@
 
 A single-owner portfolio assistant with a free, local verification demo. Try four claims about two fictional holdings and see why a $180 share price cannot answer a question about a $30,000 portfolio.
 
-[Try the interactive demo](https://tanner-eischen.github.io/case-studies/ghostfolio-agent.html#replay) · [Explore 240 live evaluation attempts](https://tanner-eischen.github.io/assets/downloads/ghostfolio-cloud-evaluation.html) · [Read the installation checks](docs/INSTALL_CHECK.md)
+[Try the interactive demo](https://tanner-eischen.github.io/case-studies/ghostfolio-agent.html#replay) · [Explore the 240 live RC2 attempts](https://tanner-eischen.github.io/assets/downloads/ghostfolio-rc2-live.html) · [Read the installation checks](docs/INSTALL_CHECK.md)
 
 ## Try it in Docker
 
@@ -48,6 +48,12 @@ Choose **Verify connection**. The backend authenticates afresh, checks the portf
 - **Owner sign-in unavailable** — check the token length and server restart. The private API, including `/docs` and `/openapi.json`, requires an `Authorization: Bearer …` header. For example, with the token exported in the shell, use `curl -H "Authorization: Bearer $API_ACCESS_TOKEN" http://localhost:8000/openapi.json` and import the response into your API client. Opening a protected URL in a new tab alone does not set the header.
 - **Unexpected amounts** — check the selected account, date, currency and cash treatment in Ghostfolio. The assistant separates investments and cash from net worth. Missing evidence can result in a partial answer. Important amounts still need independent review.
 
+## Latest live evaluation
+
+The published RC2 app matched the fixed answer key on **226 of 240 attempts (94.2%)**. All 40 synthetic scenarios ran six times using `koboldcpp/Qwen4-35B-A3B` on AI Horde. The score covers the full application, including tool lookups, verification corrections and restored history. These scenarios were also used during development.
+
+[Results and limitations](docs/evaluations/rc2-live/REPORT.md) · [Inspect the answers](https://tanner-eischen.github.io/assets/downloads/ghostfolio-rc2-live.html) · [Download the records](https://tanner-eischen.github.io/assets/downloads/ghostfolio-rc2-live-evidence.zip)
+
 ## What the tests measure
 
 The assistant can inspect portfolios, risk, current quotes, price history, trending crypto, transactions and compliance. The verifier checks supported English claim formats and can miss or misclassify other phrasings. A verification score is a heuristic.
@@ -57,7 +63,8 @@ The assistant can inspect portfolios, risk, current quotes, price history, trend
 | [Four fixed checks](docs/evaluations/replay/after-rc2.json) | Decisions on scripted claims using the real verifier. A rejected false claim is a passing test. |
 | [Application suite](evals/application/README.md) | Scripted tool calls, synthetic providers, authenticated chat and restored history. The script is told which tool to call. |
 | [Offline benchmark](evals/benchmark/README.md) | Comparison of two deterministic policies with injected errors. |
-| [Release notes and cloud evaluation](docs/RELEASE.md) | 240 scored attempts using one free cloud model on the public app and RC1. RC2 fixes and offline replay results are reported separately. |
+| [RC2 live study](docs/evaluations/rc2-live/REPORT.md) | All 240 fresh attempts used the downloadable RC2 build. |
+| [Earlier comparison](docs/evaluations/cloud-qwen/REPORT.md) | A separate 240 attempts split between the original app and RC1, followed by an offline recheck of the recorded drafts. |
 
 ## Verify a real connection without sharing an account
 
