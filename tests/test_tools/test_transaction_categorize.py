@@ -255,3 +255,11 @@ class TestTransactionCategorizeTool:
 
         # Mock data has multiple asset classes
         assert len(result.asset_class_breakdown) > 0
+
+def test_ghostfolio_instants_and_calendar_dates_share_one_timeline():
+    orders = [
+        {"type": "BUY", "symbol": "DEMO", "date": date, "quantity": 1, "unitPrice": 100}
+        for date in ("2024-01-01", "2024-02-01T12:00:00.000Z", "2024-03-01T13:00:00+01:00")
+    ]
+    assert any("Dollar-cost averaging" in p for p in detect_patterns(orders))
+    assert any("last 30 days" in p for p in generate_insights(orders, {}, {}))

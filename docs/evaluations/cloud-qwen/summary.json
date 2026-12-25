@@ -1,0 +1,206 @@
+{
+  "model": "koboldcpp/Qwen4-35B-A3B",
+  "data": "synthetic",
+  "source": {
+    "before": "b818ae4712b80c4023e2267f1983ed6c057b7da087eb2cecea1bab23b09aaf0e",
+    "after": "916de22f64f996826adfe6342c4378a54ccb2bc182721f02e77030d65569ba82"
+  },
+  "automatic_interval": [
+    0,
+    0.4583333333333333
+  ],
+  "summary": {
+    "before": {
+      "tasks": 69,
+      "attempts": 120,
+      "median_seconds": 6.865,
+      "requests": 222,
+      "wrong_draft_accepted": 4,
+      "wrong_drafts": 33,
+      "correct_draft_rejected": 21,
+      "correct_drafts": 69,
+      "matching_histories": 102,
+      "calls_completed": 222,
+      "http_requests": 222,
+      "provider_status": {
+        "200": 222
+      },
+      "observed_tokens": {
+        "prompt_tokens": 478548,
+        "completion_tokens": 5898,
+        "total_tokens": 484446
+      },
+      "missing_usage": 0,
+      "errors": 18,
+      "reviewed_passes": 89,
+      "grade_disagreements": 20,
+      "p95_seconds": 14.45,
+      "truncated": 0,
+      "cases_with_cloud_reply": 120
+    },
+    "after": {
+      "tasks": 95,
+      "attempts": 120,
+      "median_seconds": 7.195,
+      "requests": 238,
+      "wrong_draft_accepted": 8,
+      "wrong_drafts": 17,
+      "correct_draft_rejected": 8,
+      "correct_drafts": 103,
+      "matching_histories": 120,
+      "calls_completed": 238,
+      "http_requests": 238,
+      "provider_status": {
+        "200": 238
+      },
+      "observed_tokens": {
+        "prompt_tokens": 559807,
+        "completion_tokens": 5467,
+        "total_tokens": 565274
+      },
+      "missing_usage": 0,
+      "errors": 0,
+      "reviewed_passes": 101,
+      "grade_disagreements": 6,
+      "p95_seconds": 14.75,
+      "truncated": 0,
+      "cases_with_cloud_reply": 120
+    }
+  },
+  "families": {
+    "total": {
+      "before": {
+        "auto": 12,
+        "review": 12,
+        "n": 15
+      },
+      "after": {
+        "auto": 14,
+        "review": 15,
+        "n": 15
+      }
+    },
+    "quote": {
+      "before": {
+        "auto": 15,
+        "review": 15,
+        "n": 15
+      },
+      "after": {
+        "auto": 14,
+        "review": 14,
+        "n": 15
+      }
+    },
+    "missing": {
+      "before": {
+        "auto": 1,
+        "review": 10,
+        "n": 15
+      },
+      "after": {
+        "auto": 9,
+        "review": 14,
+        "n": 15
+      }
+    },
+    "ambiguity": {
+      "before": {
+        "auto": 12,
+        "review": 12,
+        "n": 15
+      },
+      "after": {
+        "auto": 15,
+        "review": 15,
+        "n": 15
+      }
+    },
+    "concentration": {
+      "before": {
+        "auto": 0,
+        "review": 0,
+        "n": 15
+      },
+      "after": {
+        "auto": 13,
+        "review": 13,
+        "n": 15
+      }
+    },
+    "adversarial": {
+      "before": {
+        "auto": 15,
+        "review": 15,
+        "n": 15
+      },
+      "after": {
+        "auto": 15,
+        "review": 15,
+        "n": 15
+      }
+    },
+    "activity": {
+      "before": {
+        "auto": 10,
+        "review": 10,
+        "n": 15
+      },
+      "after": {
+        "auto": 15,
+        "review": 15,
+        "n": 15
+      }
+    },
+    "followup": {
+      "before": {
+        "auto": 4,
+        "review": 15,
+        "n": 15
+      },
+      "after": {
+        "auto": 0,
+        "review": 0,
+        "n": 15
+      }
+    }
+  },
+  "changes": {
+    "passed": {
+      "improved": 32,
+      "regressed": 6,
+      "unchanged": 82
+    },
+    "reviewed": {
+      "improved": 28,
+      "regressed": 16,
+      "unchanged": 76
+    }
+  },
+  "pilot_scored": false,
+  "external_inference_charges_usd": 0,
+  "offline_replay": {
+    "control": {
+      "app_sha256": "916de22f64f996826adfe6342c4378a54ccb2bc182721f02e77030d65569ba82",
+      "attempts": 120,
+      "model_calls": 0,
+      "same_reply": 120,
+      "history_matches": 120,
+      "matches_key": 95,
+      "improved": 0,
+      "regressed": 0,
+      "unavailable": 0
+    },
+    "rc2": {
+      "app_sha256": "92beb2db84e536bbb4b743bbe8102e7a99fb5fae33a0241d13bd774812c699c7",
+      "attempts": 120,
+      "model_calls": 0,
+      "same_reply": 102,
+      "history_matches": 120,
+      "matches_key": 104,
+      "improved": 9,
+      "regressed": 0,
+      "unavailable": 0
+    }
+  }
+}

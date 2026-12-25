@@ -464,8 +464,8 @@ class TestRiskAssessmentTool:
 
         result = await risk_assessment.ainvoke({"portfolio_data": empty_portfolio})
 
-        assert result.overall_risk_score == 0.0
-        assert result.risk_level == "LOW"
+        assert result["error"] == "no_holdings"
+        assert "risk_level" not in result
 
     @pytest.mark.asyncio
     async def test_data_source_is_ghostfolio(self):

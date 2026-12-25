@@ -66,6 +66,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 from evals.runner_api import (
     list_eval_cases as get_real_eval_cases,
     get_latest_results,
+    list_runs,
     format_results_for_api,
     run_evals_async,
 )
@@ -106,7 +107,7 @@ def get_agent() -> GhostfolioAgent:
             model=model,
             temperature=0.0,
             use_verification=True,
-            enable_tracing=True,
+            enable_tracing=settings.langsmith_tracing,
         )
         logger.info("GhostfolioAgent initialized successfully")
     return _agent
@@ -119,58 +120,7 @@ async def lifespan(app: FastAPI):
     # Git is only required when connecting a repo via URL (clone); repo/manager handles it then.
     logger.info(f"Starting Ghostfolio Agent API in {settings.environment} mode")
 
-    # Pre-initialize agent on startup
-    try:
-        get_agent()
-        logger.info("Agent pre-initialized on startup")
-    except Exception as e:
-        logger.warning(f"Could not pre-initialize agent: {e}")
-
-    # Ensure Git is available for repo connect (clone)
-    try:
-        manager = get_repo_manager()
-        git_ok, git_error = await manager._check_git_available()
-        if not git_ok:
-            logger.warning(
-                "Git is not available at startup: %s. Repo connect (clone) will fail until Git is installed and in PATH.",
-                git_error,
-            )
-        else:
-            logger.info("Git is available for repository cloning")
-    except Exception as e:
-        logger.warning("Could not check Git at startup: %s", e)
-
-    # Auto-connect a repo so the developer page is never "Connect a repository" by default
-    try:
-        manager = get_repo_manager()
-        if len(manager.list_connections()) == 0:
-            repo_url = (settings.repo_url or "").strip()
-            if repo_url and repo_url.startswith("http"):
-                req = RepoConnectionRequest(
-                    source=repo_url,
-                    branch=(settings.repo_branch or "main").strip() or None,
-                )
-                resp = await manager.connect(req)
-                if resp.success and resp.connection:
-                    logger.info("Auto-connected to production repo: %s", resp.connection.name)
-                else:
-                    logger.warning("Auto-connect to REPO_URL failed: %s", getattr(resp, "error", "unknown"))
-            else:
-                # No REPO_URL set: connect to this project (ghostfolio-agent) as local path
-                project_root = Path(__file__).resolve().parent.parent.parent
-                req = RepoConnectionRequest(
-                    source=str(project_root),
-                    branch=(settings.repo_branch or "main").strip() or None,
-                    name=settings.repo_name or "ghostfolio-agent",
-                )
-                resp = await manager.connect(req)
-                if resp.success and resp.connection:
-                    logger.info("Auto-connected to project repo: %s", resp.connection.name)
-                else:
-                    logger.warning("Auto-connect to project path failed: %s", getattr(resp, "error", "unknown"))
-    except Exception as e:
-        logger.warning("Auto-connect repo failed: %s", e)
-
+    # Initialize the model and repository tools only on explicit owner requests.
     yield
 
     logger.info("Shutting down Ghostfolio Agent API")
@@ -179,7 +129,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Ghostfolio Agent API",
     description="AI-powered portfolio assistant for Ghostfolio",
-    version="0.1.0",
+    version="0.2.0rc2",
     lifespan=lifespan,
     docs_url="/docs",
     redoc_url="/redoc",
@@ -196,6 +146,28 @@ _cors_kw: dict[str, Any] = {
 if settings.cors_origin_regex and settings.cors_origin_regex.strip():
     _cors_kw["allow_origin_regex"] = settings.cors_origin_regex
 app.add_middleware(CORSMiddleware, **_cors_kw)
+
+
+@app.get("/demo/{case_id}", tags=["System"])
+async def public_example(case_id: str):
+    from src.verification.demo import CASES, demo_case
+
+    if case_id not in CASES:
+        raise HTTPException(status_code=404, detail="Unknown example")
+    return await demo_case(case_id)
+
+
+@app.get("/setup", tags=["System"])
+async def owner_setup():
+    config = get_settings()
+    return {"sample": config.use_mock_data, "model": config.model_ready}
+
+
+@app.post("/ghostfolio/check", tags=["System"])
+async def check_connection():
+    from src.api.ghostfolio import check_ghostfolio
+
+    return await check_ghostfolio(get_settings())
 
 
 @app.get("/auth/session", tags=["System"])
@@ -234,6 +206,7 @@ class ChatResponse(BaseModel):
     tool_calls: list[ChatToolCall] = Field(default_factory=list, description="Tools invoked")
     tool_outputs: list[Any] = Field(default_factory=list, description="Tool execution results")
     session_id: str = Field(..., description="Session ID for follow-up queries")
+    draft_verification_passed: bool | None = None
     verification_passed: bool = Field(default=True, description="Whether verification passed")
     requires_escalation: bool = Field(default=False, description="Whether human review recommended")
     escalation_triggers: list[str] = Field(default_factory=list)
@@ -273,7 +246,14 @@ class PortfolioSummaryResponse(BaseModel):
     """Portfolio summary response."""
 
     total_value: float | None = Field(None, description="Total portfolio value")
+    investments: float | None = None
+    net_worth: float | None = None
+    liabilities: float | None = None
+    cash_balance: float | None = None
     performance_ytd: float | None = Field(None, description="Year-to-date performance %")
+    currency: str | None = None
+    is_mock: bool | None = None
+    unavailable_reason: str | None = None
     holdings_count: int = Field(0, description="Number of holdings")
     top_holdings: list[dict[str, Any]] = Field(default_factory=list, description="Top holdings")
     diversification_score: float | None = Field(None, description="Diversification score (0-100)")
@@ -323,26 +303,12 @@ async def health_check() -> HealthResponse:
     """
     agent_ready = _agent is not None
 
-    # Include Git availability (required for repo connect / clone)
-    git_available = False
-    try:
-        manager = get_repo_manager()
-        git_available, _ = await manager._check_git_available()
-    except Exception:
-        pass
-
     return HealthResponse(
         status="healthy",
-        version="0.1.0",
+        version="0.2.0rc2",
         environment=settings.environment,
         agent_ready=agent_ready,
-        dependencies={
-            "openai": bool(settings.openai_api_key),
-            "langsmith": bool(settings.langsmith_api_key),
-            "ghostfolio": bool(settings.ghostfolio_access_token),
-            "tracing_enabled": is_tracing_enabled(),
-            "git": git_available,
-        },
+        dependencies={},
     )
 
 
@@ -351,7 +317,7 @@ async def root() -> dict[str, str]:
     """Root endpoint with API info."""
     return {
         "name": "Ghostfolio Agent API",
-        "version": "0.1.0",
+        "version": "0.2.0rc2",
         "docs": "/docs",
         "health": "/health",
         "metrics": "/metrics",
@@ -459,6 +425,7 @@ async def chat(request: ChatRequest) -> ChatResponse:
             tool_outputs=result.get("tool_outputs", []),
             session_id=result["session_id"],
             verification_passed=result["verification_passed"],
+            draft_verification_passed=result.get("draft_verification_passed"),
             requires_escalation=result["requires_escalation"],
             escalation_triggers=result.get("escalation_triggers", []),
             processing_time_ms=result["metadata"].get("processing_time_ms", 0),
@@ -587,6 +554,8 @@ async def get_session_history(session_id: str) -> SessionHistoryResponse:
         if name == "HumanMessage":
             role = "user"
         elif name == "AIMessage":
+            if getattr(msg, "tool_calls", None):
+                continue
             role = "assistant"
         else:
             # Skip ToolMessage for display (keep thread user/assistant only)
@@ -597,7 +566,7 @@ async def get_session_history(session_id: str) -> SessionHistoryResponse:
         entry = {"role": role, "content": content}
         if role == "assistant":
             verification = (getattr(msg, "response_metadata", {}) or {}).get("ghostfolio", {})
-            for key in ("confidence", "confidence_level", "verification_passed",
+            for key in ("confidence", "confidence_level", "verification_passed", "draft_verification_passed",
                         "requires_escalation", "escalation_triggers", "run_id", "tool_calls"):
                 if key in verification:
                     entry[key] = verification[key]
@@ -714,8 +683,6 @@ async def get_portfolio_summary() -> PortfolioSummaryResponse:
         Portfolio summary with key metrics
     """
     try:
-        agent = get_agent()
-
         # Use portfolio_analysis tool internally
         from src.tools import portfolio_analysis
 
@@ -733,19 +700,29 @@ async def get_portfolio_summary() -> PortfolioSummaryResponse:
         else:
             data = result
 
+        perf = data.get("performance") or {}
+        change = perf.get("relative_change") if perf.get("timeframe") == "YTD" else None
         return PortfolioSummaryResponse(
             total_value=data.get("total_value"),
-            performance_ytd=data.get("performance", {}).get("ytd"),
+            investments=data.get("investments"),
+            net_worth=data.get("net_worth"),
+            liabilities=data.get("liabilities"),
+            cash_balance=data.get("cash_balance"),
+            currency=data.get("currency"),
+            is_mock=data.get("is_mock"),
+            unavailable_reason=data.get("error")
+            or (None if data.get("total_value") is not None else "Portfolio unavailable"),
+            performance_ytd=round(change * 100, 10) if change is not None else None,
             holdings_count=len(data.get("holdings", [])),
-            top_holdings=data.get("holdings", [])[:5],
+            top_holdings=sorted(data.get("holdings", []), key=lambda h: -h["value"])[:5],
             diversification_score=data.get("diversification_score"),
             risk_level=data.get("risk_level"),
         )
 
     except Exception as e:
         logger.error(f"Portfolio summary error: {e}")
-        # Return empty summary instead of error for better UX
         return PortfolioSummaryResponse(
+            unavailable_reason="Portfolio unavailable",
             total_value=None,
             performance_ytd=None,
             holdings_count=0,
@@ -3189,6 +3166,12 @@ class EvalSummaryResponse(BaseModel):
 class EvalResultsResponse(BaseModel):
     """Eval results response model."""
 
+    run_id: str | None = None
+    timestamp: str | None = None
+    suite: str | None = None
+    metrics: dict[str, Any] = Field(default_factory=dict)
+    config_used: dict[str, Any] = Field(default_factory=dict)
+    runs: list[dict[str, Any]] = Field(default_factory=list)
     summary: EvalSummaryResponse = Field(..., description="Summary")
     results: list[EvalResultResponse] = Field(..., description="Individual results")
 
@@ -3222,42 +3205,39 @@ async def list_eval_cases() -> list[EvalCaseResponse]:
 
 @app.post("/evals/run", tags=["Evals"])
 async def run_evals_endpoint(request: EvalRunRequest | None = None) -> dict[str, str]:
-    """Run all evaluations.
-
-    Triggers evaluation run for all test cases.
-    The response is returned after completion and contains the completed run_id.
-
-    Optionally accepts a config object to override verification settings for this run:
-    - fact_checking: bool
-    - hallucination_detection: bool
-    - confidence_scoring: bool
-    - hitl_enabled: bool
-    - confidence_threshold: int (0-100)
-    - strict_mode: bool
-    """
+    """Run the free synthetic application suite. Live trials require the CLI."""
     try:
         config = request.config.model_dump() if request and request.config else None
         if config:
-            logger.info(f"Running evals with custom config: {config}")
+            logger.info("Running synthetic checks with custom verification settings")
         run_id = await run_evals_async(config)
         logger.info(f"Evaluation run triggered: {run_id}")
         return {"run_id": run_id, "status": "completed"}
     except Exception as e:
         logger.error(f"Failed to run evals: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to run evaluations: {str(e)}")
+        raise HTTPException(status_code=500, detail="The synthetic checks did not complete.") from e
 
 
 @app.get("/evals/results", response_model=EvalResultsResponse, tags=["Evals"])
-async def get_eval_results() -> EvalResultsResponse:
+async def get_eval_results(run_id: str | None = None) -> EvalResultsResponse:
     """Get evaluation results.
 
     Returns latest evaluation results and summary from the eval framework.
     """
-    raw_results = get_latest_results()
+    raw_results = get_latest_results(run_id) if run_id else get_latest_results()
+    if run_id and raw_results is None:
+        raise HTTPException(status_code=404, detail="Evaluation run not found")
+    info = raw_results or {}
     formatted = format_results_for_api(raw_results)
 
     summary = formatted["summary"]
     return EvalResultsResponse(
+        run_id=info.get("run_id"),
+        timestamp=info.get("timestamp"),
+        suite=info.get("suite"),
+        metrics=info.get("metrics") or {},
+        config_used=info.get("config_used") or {},
+        runs=list_runs(),
         summary=EvalSummaryResponse(
             total_cases=summary["total_cases"],
             passed=summary["passed"],
@@ -3266,10 +3246,7 @@ async def get_eval_results() -> EvalResultsResponse:
             avg_latency_ms=summary["avg_latency_ms"],
             hallucination_rate=summary["hallucination_rate"],
         ),
-        results=[
-            EvalResultResponse.model_validate(r)
-            for r in formatted["results"]
-        ],
+        results=[EvalResultResponse.model_validate(r) for r in formatted["results"]],
     )
 
 

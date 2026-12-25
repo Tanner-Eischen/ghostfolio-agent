@@ -1,0 +1,107 @@
+{
+  "metrics": {
+    "tasks": {
+      "count": 200,
+      "total": 200
+    },
+    "routing": {
+      "count": 255,
+      "total": 255
+    },
+    "tool_data": {
+      "count": 255,
+      "total": 255
+    },
+    "visible_answers": {
+      "count": 255,
+      "total": 255
+    },
+    "appropriate_abstention": {
+      "count": 50,
+      "total": 50
+    },
+    "false_accepts": {
+      "count": 0,
+      "total": 165
+    },
+    "false_rejections": {
+      "count": 0,
+      "total": 255
+    },
+    "challenges": {
+      "count": 165,
+      "total": 165
+    },
+    "errors": 0
+  },
+  "summary": {
+    "total_tests": 200,
+    "passed": 200,
+    "failed": 0,
+    "pass_rate": 100.0,
+    "average_response_time_ms": 247.695
+  },
+  "category_summary": {
+    "adversarial": {
+      "passed": 15,
+      "attempted": 15
+    },
+    "ambiguous": {
+      "passed": 20,
+      "attempted": 20
+    },
+    "conversation": {
+      "passed": 30,
+      "attempted": 30
+    },
+    "market": {
+      "passed": 30,
+      "attempted": 30
+    },
+    "portfolio": {
+      "passed": 40,
+      "attempted": 40
+    },
+    "risk": {
+      "passed": 25,
+      "attempted": 25
+    },
+    "transactions": {
+      "passed": 15,
+      "attempted": 15
+    },
+    "unavailable": {
+      "passed": 25,
+      "attempted": 25
+    }
+  },
+  "run_id": "079fcae95ee246afa0e458357e41f315",
+  "config_used": {
+    "model": "scripted",
+    "repetitions": 1,
+    "git_commit": "3afbf8cf96aaad6a8ae19d394e5987df0fd2cd23",
+    "source_sha256": "a7356eb1eeb59fcf5996b837acf5989fa5a0883de16cb56e6d62ab761813492c",
+    "prompt_sha256": "4b99514719b0a90d43abc6bd8f21c20260c153054501a557c9b31265cf8681ec",
+    "cases": 200,
+    "splits": {
+      "development": 157,
+      "reserved": 43
+    },
+    "temperature": 0,
+    "request_limit": 0,
+    "grader": "application-v1",
+    "verification": "defaults",
+    "synthetic": true,
+    "git_dirty": true,
+    "fixtures_sha256": "19a104ffc03140d1e3df6e8ed442d3883b4d9494e3f855a7b05453913ce7caa6",
+    "packages": {
+      "langchain": "1.6.0",
+      "langchain-core": "1.9.4",
+      "langchain-openai": "1.8.9",
+      "langgraph": "1.3.3",
+      "openai": "3.68.0",
+      "pydantic": "2.14.4"
+    },
+    "requests": 0
+  }
+}

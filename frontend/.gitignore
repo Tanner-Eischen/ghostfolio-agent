@@ -22,3 +22,5 @@ ghostfolio/
 *.njsproj
 *.sln
 *.sw?
+
+/test-results/

@@ -10,7 +10,7 @@
 # -----------------------------------------------------------------------------
 # Builder stage
 # -----------------------------------------------------------------------------
-FROM python:3.11-slim AS builder
+FROM python:3.12-slim AS builder
 
 WORKDIR /app
 
@@ -32,7 +32,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 # -----------------------------------------------------------------------------
 # Production stage
 # -----------------------------------------------------------------------------
-FROM python:3.11-slim AS production
+FROM python:3.12-slim AS production
 
 WORKDIR /app
 
@@ -62,7 +62,9 @@ ENV DATA_DIR=/app/data
 USER appuser
 
 # Copy application code
-COPY --chown=appuser:appuser . .
+COPY --chown=appuser:appuser src/ ./src/
+COPY --chown=appuser:appuser evals/ ./evals/
+COPY --chown=appuser:appuser pyproject.toml requirements.txt ./
 
 # Railway provides PORT environment variable
 ENV PORT=8000

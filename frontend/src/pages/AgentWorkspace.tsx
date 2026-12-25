@@ -18,7 +18,7 @@ import { ApiCoverage, type ApiEndpoint } from '../components/ApiCoverage';
 import { useAppMode } from '../contexts/app-mode';
 
 // Tab types
-type MainTab = 'chat' | 'tools' | 'traces';
+type MainTab = 'chat' | 'tools';
 
 function formatHistoryDate(iso: string): string {
   try {
@@ -111,7 +111,7 @@ function ChatMessage({
               </p>
               {requiresEscalation && <p className="text-amber-400">Human review required.</p>}
               {escalationTriggers?.map((trigger, index) => <p key={index} className="text-amber-400">{trigger}</p>)}
-              <p className="text-slate-400">{confidence == null ? 'Confidence not scored.' : `Confidence: ${confidence.toFixed(1)}% (heuristic)`}</p>
+              {(verificationPassed || confidence == null) && <p className="text-slate-400">{confidence == null ? 'Confidence not scored.' : `Confidence: ${confidence.toFixed(1)}% (heuristic)`}</p>}
             </div>
           )}
 
@@ -220,7 +220,8 @@ export function AgentWorkspace() {
   const [toolsLoading, setToolsLoading] = useState(false);
 
   // UI state
-  const [activeTab, setActiveTab] = useState<MainTab>('chat');
+  const [chosenTab, setActiveTab] = useState<MainTab>('chat');
+  const activeTab = appMode === 'user' ? 'chat' : chosenTab;
   const [toasts, setToasts] = useState<Array<{ id: string; message: string; type: 'success' | 'error' }>>([]);
 
   // Helper to show toast
@@ -367,20 +368,16 @@ export function AgentWorkspace() {
 
   const handleFeedback = async (runId: string, rating: number) => {
     try {
-      await feedbackApi.send({
+      const feedback = await feedbackApi.send({
         message_id: runId,
         session_id: sessionId,
         rating: rating as -1 | 1,
       });
-      showToast('Feedback recorded', 'success');
+      if (feedback.logged) showToast('Feedback recorded', 'success');
+      else showToast('Feedback could not be recorded.', 'error');
     } catch (e) {
       console.error('Failed to send feedback:', e);
     }
-  };
-
-  const handleGenerateTool = (endpoint: ApiEndpoint) => {
-    setActiveTab('tools');
-    showToast(`Generate tool for ${endpoint.path} - coming soon`, 'success');
   };
 
   // Load sessions list on mount and keep sidebar visible
@@ -465,7 +462,7 @@ export function AgentWorkspace() {
 
   // Tabs to show based on mode
   const visibleTabs: MainTab[] = appMode === 'developer'
-    ? ['chat', 'tools', 'traces']
+    ? ['chat', 'tools']
     : ['chat'];
 
   if (loading) {
@@ -514,12 +511,6 @@ export function AgentWorkspace() {
               />
             )
           )}
-          {appMode === 'user' && health?.dependencies?.ghostfolio && (
-            <div className="flex items-center gap-2 px-2 py-1 rounded bg-emerald-500/10 border border-emerald-500/20 shrink-0">
-              <span className="size-1.5 rounded-full bg-emerald-400" />
-              <span className="text-xs text-emerald-400">Ghostfolio Connected</span>
-            </div>
-          )}
         </div>
       </div>
 
@@ -531,14 +522,13 @@ export function AgentWorkspace() {
             <ApiCoverage
               endpoints={endpoints}
               repoName={connectedRepo?.name || 'No repo'}
-              onGenerateTool={handleGenerateTool}
             />
           </div>
         )}
 
         {/* Center: Chat with tabs */}
         <div className="flex-1 flex flex-col min-w-0">
-          {/* Tab bar (developer: Chat / Tools / Traces; user: Chat only) */}
+          {/* Tab bar (developer: Chat / Tools; user: Chat only) */}
           {visibleTabs.length > 1 && (
             <div className="flex items-center gap-1 px-3 sm:px-4 py-2 border-b border-surface-border bg-surface-darker shrink-0 flex-wrap">
               {visibleTabs.map((tab) => (
@@ -706,14 +696,6 @@ export function AgentWorkspace() {
               </div>
             )}
 
-            {activeTab === 'traces' && appMode === 'developer' && (
-              <div className="h-full flex items-center justify-center text-slate-500">
-                <div className="text-center">
-                  <span className="material-symbols-outlined text-4xl mb-2">history</span>
-                  <p>Trace history coming soon</p>
-                </div>
-              </div>
-            )}
           </div>
         </div>
 

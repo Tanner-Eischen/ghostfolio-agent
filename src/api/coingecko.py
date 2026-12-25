@@ -539,6 +539,10 @@ class CoinGeckoClient:
             logger.warning(f"CoinGecko search error: {e}")
             return []
 
+    @property
+    def is_mock(self) -> bool:
+        return self._use_mock
+
     async def get_trending(self) -> list[dict[str, Any]]:
         """Get trending coins.
 

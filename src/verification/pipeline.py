@@ -38,6 +38,8 @@ from src.verification.fact_checker import (
     FactChecker,
     FactCheckResult,
 )
+from src.verification.grounding import check_financial_answer, combined_evidence
+from src.verification.observations import quote_age, quote_rows
 
 logger = get_logger(__name__)
 
@@ -176,7 +178,10 @@ class VerificationPipeline:
         start_time = datetime.utcnow()
         config = self._effective_config()
 
-        logger.info(f"Starting verification pipeline for query: {query[:50]}...")
+        if aggregate := combined_evidence(tool_outputs, query):
+            tool_outputs = [*tool_outputs, aggregate]
+
+        logger.info("Starting verification pipeline")
 
         # Initialize results
         constraint_result: ConstraintValidationResult | None = None
@@ -283,6 +288,26 @@ class VerificationPipeline:
                 or (config.hallucination_detection and tool_outputs)):
             passed = False
             warnings.append("Verification checks are disabled; response is not verified")
+        reasons = check_financial_answer(response, tool_outputs, query)
+        if market_warnings:
+            reasons.append("Current price requires a valid, recent observation")
+        if portfolio_warnings:
+            reasons.append("Portfolio total does not reconcile")
+        # Parallel portfolio requests each need their own consistency check.
+        for item in tool_outputs:
+            if item is response_data or "total_value" not in item or "total_transactions" in item:
+                continue
+            if "holdings" in item and self._check_portfolio_total_consistency(item)[0]:
+                reasons.append("Portfolio total does not reconcile")
+                break
+        if any(not result.is_accurate for result in fact_check_results) or unverified_claims:
+            reasons.append("Unverified numerical claim")
+        if reasons:
+            passed = False
+            warnings.extend(reasons)
+            escalation.triggers.extend(reasons)
+            if escalation.severity == "NONE":
+                escalation.severity = "MEDIUM"
         # Detection remains visible even if the owner has disabled manual review.
         escalation.requires_escalation = config.hitl_enabled and bool(escalation.triggers)
 
@@ -391,11 +416,11 @@ class VerificationPipeline:
             Response type string
         """
         # Check for portfolio indicators
-        if "holdings" in data or "total_value" in data:
+        if "holdings" in data or ("total_value" in data and "total_transactions" not in data):
             return "portfolio"
 
         # Check for transaction indicators
-        if "transactions" in data or "type" in data:
+        if "transactions" in data or "total_transactions" in data or "type" in data:
             return "transaction"
 
         # Check for risk indicators
@@ -432,11 +457,8 @@ class VerificationPipeline:
         # Extract sentences that might contain claims
         sentences = self._extract_claim_sentences(response)
 
-        # Check up to 5 claims in parallel to reduce verification latency
-        tasks = [
-            self.fact_checker.verify_claim(sentence, source_data)
-            for sentence in sentences[:5]
-        ]
+        # An unsupported claim at the end of a reply still matters.
+        tasks = [self.fact_checker.verify_claim(sentence, source_data) for sentence in sentences]
         if tasks:
             results = list(await asyncio.gather(*tasks))
         return results
@@ -463,14 +485,14 @@ class VerificationPipeline:
         claim_sentences = []
         for sentence in sentences:
             sentence = sentence.strip()
-            if len(sentence) < 10:
+            if not sentence:
                 continue
 
             # Check if sentence contains numerical claims
             has_number = bool(re.search(r'\$?[\d,]+(?:\.\d+)?%?', sentence))
             has_keyword = any(kw in sentence.lower() for kw in claim_keywords)
 
-            if has_number and has_keyword:
+            if has_number and (has_keyword or re.search(r"[$€£%]", sentence)):
                 claim_sentences.append(sentence)
 
         return claim_sentences
@@ -516,7 +538,7 @@ class VerificationPipeline:
     ) -> tuple[list[str], list[str]]:
         """Portfolio total consistency: claimed total vs sum(holdings).
 
-        Rule: pass if diff <= max(1.0, 0.005 * claimed). Escalate if > 2%.
+        Allow one cent for rounding after including explicit cash. Escalate if > 2%.
         """
         warnings: list[str] = []
         triggers: list[str] = []
@@ -526,7 +548,11 @@ class VerificationPipeline:
             return warnings, triggers
 
         holdings = response_data.get("holdings")
-        if not holdings or not isinstance(holdings, list):
+        if not isinstance(holdings, list) or (not holdings and "cash_balance" not in response_data):
+            if total_value:
+                warnings.append(
+                    "PORTFOLIO_INCOMPLETE: no positions or explicit cash to support the total"
+                )
             return warnings, triggers
 
         try:
@@ -540,8 +566,9 @@ class VerificationPipeline:
             if isinstance(h, dict) and (h.get("value") is not None or h.get("marketValue") is not None)
         )
 
+        computed += float(response_data.get("cash_balance", 0))
         diff = abs(claimed - computed)
-        tolerance = max(1.0, 0.005 * claimed)
+        tolerance = 0.01
 
         if diff > tolerance:
             msg = f"PORTFOLIO_TOTAL_MISMATCH: claimed={claimed:.2f}, computed={computed:.2f}, delta={diff:.2f}"
@@ -563,35 +590,16 @@ class VerificationPipeline:
 
         now = datetime.now(UTC)
 
-        for obj in tool_outputs:
-            if not isinstance(obj, dict):
+        for obj in quote_rows(tool_outputs):
+            value = next((obj[key] for key in ts_fields if key in obj), None)
+            seconds = quote_age(value, now)
+            if seconds is None:
+                warnings.append("MARKET_DATA_TIMESTAMP_MISSING: missing or invalid observation")
                 continue
-            if "price" not in obj and "data" not in obj:
+            if seconds < 0:
+                warnings.append("MARKET_DATA_FUTURE: observation is in the future")
                 continue
-
-            ts_val = None
-            for f in ts_fields:
-                if f in obj:
-                    ts_val = obj[f]
-                    break
-
-            if ts_val is None:
-                warnings.append("MARKET_DATA_TIMESTAMP_MISSING: no timestamp in market data object")
-                continue
-
-            try:
-                if isinstance(ts_val, (int, float)):
-                    ts = datetime.fromtimestamp(ts_val, tz=UTC)
-                else:
-                    ts_str = str(ts_val).replace("Z", "+00:00")
-                    ts = datetime.fromisoformat(ts_str)
-                if ts.tzinfo is None:
-                    ts = ts.replace(tzinfo=UTC)
-            except (ValueError, TypeError):
-                warnings.append("MARKET_DATA_TIMESTAMP_MISSING: could not parse timestamp")
-                continue
-
-            age = (now - ts).total_seconds() / 3600
+            age = seconds / 3600
             if age > escalate_age_hours:
                 triggers.append("Stale market data")
                 warnings.append(f"MARKET_DATA_STALE: data is {age:.1f} hours old")

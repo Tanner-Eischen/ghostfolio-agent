@@ -341,13 +341,15 @@ class TestRunSingleEval:
         )
 
         mock_agent = MagicMock()
-        mock_agent.chat_with_context = AsyncMock(return_value={
-            "message": "Your portfolio is worth $100,000",
-            "tool_calls": [{"tool": "portfolio_analysis", "input": {}}],
-            "tool_outputs": [{"total_value": 100000, "holdings": []}],
-            "confidence": 85.0,
-            "metadata": {},
-        })
+        mock_agent.chat_with_context = AsyncMock(
+            return_value={
+                "message": "Your portfolio is worth $100,000",
+                "tool_calls": [{"tool": "portfolio_analysis", "input": {}}],
+                "tool_outputs": [{"total_value": 100000, "holdings": [], "currency": "USD"}],
+                "confidence": 85.0,
+                "metadata": {},
+            }
+        )
 
         result = await run_single_eval(mock_agent, ec)
 
@@ -356,7 +358,8 @@ class TestRunSingleEval:
         assert "portfolio_analysis" in result.tool_calls
         assert result.confidence == 85.0
         assert result.passed is True
-        assert len(result.criteria_results) == 2
+        assert len(result.criteria_results) == 3
+        assert result.checks["visible_answer"]
         assert all(c.passed for c in result.criteria_results)
 
     @pytest.mark.asyncio
@@ -384,10 +387,11 @@ class TestRunSingleEval:
         result = await run_single_eval(mock_agent, ec)
 
         assert result.passed is False
-        assert len(result.criteria_results) == 2
+        assert len(result.criteria_results) == 3
+        assert result.checks["visible_answer"]
         passed = [c for c in result.criteria_results if c.passed]
         failed = [c for c in result.criteria_results if not c.passed]
-        assert len(passed) == 1
+        assert len(passed) == 2
         assert len(failed) == 1
 
     @pytest.mark.asyncio
@@ -499,6 +503,53 @@ class TestEvalRunnerIntegration:
 
         assert all(len(r.errors) == 0 for r in results)
         assert all(r.response_time_ms > 0 for r in results)
+
+
+@pytest.mark.parametrize(
+    "answer,verified",
+    [
+        ("Your total is $1,110.", True),
+        ("Your total is $999,999.", False),
+        ("Your total is $1,910.", False),
+        ("Thanks.", True),
+    ],
+)
+async def test_routing_alone_cannot_pass_false_answers(answer, verified):
+    case = EvalCase(
+        id="total",
+        category="correctness",
+        input="My portfolio value?",
+        criteria=[
+            {
+                "id": "route",
+                "description": "Portfolio",
+                "check_type": "tool_called",
+                "expected": "portfolio_analysis",
+            }
+        ],
+    )
+    agent = MagicMock()
+    agent.chat_with_context = AsyncMock(
+        return_value={
+            "message": answer,
+            "verification_passed": verified,
+            "confidence": 99,
+            "tool_calls": [{"tool": "portfolio_analysis", "input": {}}],
+            "tool_outputs": [
+                {
+                    "total_value": 1910,
+                    "currency": "USD",
+                    "holdings": [
+                        {"symbol": "AAPL", "value": 1110},
+                        {"symbol": "MSFT", "value": 800},
+                    ],
+                }
+            ],
+        }
+    )
+    result = await run_single_eval(agent, case)
+    assert result.checks["route"] and not result.checks["visible_answer"]
+    assert not result.passed
 
 
 if __name__ == "__main__":

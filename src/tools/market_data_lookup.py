@@ -1,6 +1,6 @@
 """Market Data Lookup Tool - Fetch current market data for stocks, ETFs, or cryptocurrencies."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from langchain_core.tools import tool
@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from src.api.coingecko import SYMBOL_TO_ID, CoinGeckoClient
 from src.api.yahoo_finance import YahooFinanceClient
 from src.utils.logging import get_logger
+from src.verification.observations import quote_age
 
 logger = get_logger(__name__)
 
@@ -37,12 +38,14 @@ class MarketDataPoint(BaseModel):
     is_mock: bool = Field(default=False, description="True means synthetic demo data, not a live quote")
     symbol: str = Field(description="Asset symbol (e.g., AAPL, BTC)")
     name: str = Field(description="Full name of the asset")
-    price: float = Field(description="Current price")
+    price: float = Field(strict=True, allow_inf_nan=False, ge=0, description="Current price")
     change_24h: float | None = Field(default=None, description="24-hour price change (absolute)")
-    change_percent: float | None = Field(default=None, description="24-hour price change percentage")
+    change_percent: float | None = Field(
+        default=None, description="24-hour price change percentage"
+    )
     market_cap: float | None = Field(default=None, description="Market capitalization")
     volume: float | None = Field(default=None, description="24-hour trading volume")
-    currency: str = Field(default="USD", description="Price currency")
+    currency: str = Field(default="USD", pattern=r"^[A-Z]{3}$", description="Price currency")
     data_source: str = Field(description="Data source (Yahoo Finance or CoinGecko)")
     last_updated: str = Field(description="Timestamp of last data update")
 
@@ -141,7 +144,7 @@ def filter_data_point(
         "symbol": data_point.get("symbol"),
         "name": data_point.get("name"),
         "price": data_point.get("price"),
-        "currency": data_point.get("currency", "USD"),
+        "currency": data_point.get("currency"),
         "data_source": data_point.get("data_source"),
         "last_updated": data_point.get("last_updated"),
         # Initialize optional fields to None
@@ -209,7 +212,7 @@ async def market_data_lookup(
         )
 
     # Validate and normalize symbols
-    symbols = [s.upper().strip() for s in symbols if s and s.strip()]
+    symbols = list(dict.fromkeys(s.upper().strip() for s in symbols if s and s.strip()))
     total_symbols = len(symbols)
 
     if total_symbols == 0:
@@ -273,19 +276,28 @@ async def market_data_lookup(
                             if isinstance(percent_change, (int, float)) and percent_change > -100
                             else None
                         )
-                        data_points.append({
-                            "is_mock": price_data.get("is_mock", False),
-                            "symbol": symbol,
-                            "name": symbol.title(),  # CoinGecko simple price doesn't include name
-                            "price": price,
-                            "change_24h": absolute_change,
-                            "change_percent": percent_change,
-                            "market_cap": coin_data.get("usd_market_cap"),
-                            "volume": coin_data.get("usd_24h_vol"),
-                            "currency": "USD",
-                            "data_source": "CoinGecko",
-                            "last_updated": price_data.get("last_updated", datetime.utcnow().isoformat()),
-                        })
+                        data_points.append(
+                            {
+                                "is_mock": price_data.get("is_mock", False),
+                                "symbol": symbol,
+                                "name": symbol.title(),  # CoinGecko simple price doesn't include name
+                                "price": price,
+                                "change_24h": absolute_change,
+                                "change_percent": percent_change,
+                                "market_cap": coin_data.get("usd_market_cap"),
+                                "volume": coin_data.get("usd_24h_vol"),
+                                "currency": "USD",
+                                "data_source": "CoinGecko",
+                                "last_updated": (
+                                    datetime.fromtimestamp(
+                                        coin_data["last_updated_at"], UTC
+                                    ).isoformat()
+                                    if coin_data.get("last_updated_at") is not None
+                                    and not price_data.get("is_mock")
+                                    else price_data.get("last_updated")
+                                ),
+                            }
+                        )
 
                 sources_used.add("CoinGecko")
                 logger.info(f"Retrieved data for {len([d for d in data_points if d.get('data_source') == 'CoinGecko'])} crypto symbols")
@@ -305,19 +317,21 @@ async def market_data_lookup(
                     data_age = quote.get("data_age_seconds", 0)
                     max_data_age = max(max_data_age, data_age)
 
-                    data_points.append({
-                        "is_mock": quote.get("is_mock", False),
-                        "symbol": quote.get("symbol"),
-                        "name": quote.get("name", quote.get("symbol")),
-                        "price": quote.get("price", 0),
-                        "change_24h": quote.get("change"),
-                        "change_percent": quote.get("change_percent"),
-                        "market_cap": quote.get("market_cap"),
-                        "volume": quote.get("volume"),
-                        "currency": quote.get("currency", "USD"),
-                        "data_source": "Yahoo Finance",
-                        "last_updated": quote.get("last_updated", datetime.utcnow().isoformat()),
-                    })
+                    data_points.append(
+                        {
+                            "is_mock": quote.get("is_mock", False),
+                            "symbol": quote.get("symbol"),
+                            "name": quote.get("name", quote.get("symbol")),
+                            "price": quote.get("price"),
+                            "change_24h": quote.get("change"),
+                            "change_percent": quote.get("change_percent"),
+                            "market_cap": quote.get("market_cap"),
+                            "volume": quote.get("volume"),
+                            "currency": quote.get("currency"),
+                            "data_source": "Yahoo Finance",
+                            "last_updated": quote.get("last_updated"),
+                        }
+                    )
 
                 sources_used.add("Yahoo Finance")
                 logger.info(f"Retrieved data for {len([d for d in data_points if d.get('data_source') == 'Yahoo Finance'])} stock symbols")
@@ -334,9 +348,16 @@ async def market_data_lookup(
     market_data = []
     for point in filtered_points:
         try:
-            market_data.append(MarketDataPoint(**point))
+            if point.get("symbol") not in symbols:
+                continue
+            parsed = MarketDataPoint(**point)
+            age = quote_age(parsed.last_updated)
+            if age is None or not 0 <= age <= 3600:
+                errors[parsed.symbol] = "No current observation available"
+                continue
+            market_data.append(parsed)
         except Exception as e:
-            logger.warning(f"Failed to create MarketDataPoint for {point.get('symbol')}: {e}")
+            logger.warning("Invalid quote for %s (%s)", point.get("symbol"), type(e).__name__)
 
     for symbol in symbols:
         if not any(point.symbol == symbol for point in market_data):
@@ -347,7 +368,7 @@ async def market_data_lookup(
         total_symbols=total_symbols,
         successful_lookups=len(market_data),
         data_age_seconds=max_data_age,
-        sources_used=sorted(list(sources_used)),
+        sources_used=sorted(sources_used),
     )
 
     logger.info(

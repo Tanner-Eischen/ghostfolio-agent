@@ -105,12 +105,17 @@ journal and a separate abort receipt. Timeouts retain partial tool evidence.
   `outcome`. V1 measures structured financial correctness, not prose helpfulness.
 - Expected values are independently authored. Tests recompute portfolio totals,
   positions, and signed returns from fixture primitives using `Decimal`.
-- Monetary values use explicit absolute tolerance `0.01` and relative tolerance
-  `0.000001` by default; tolerances are recorded in the dataset. Booleans, NaN,
+- The v4 grader compares shares exactly and rounds money to the currency's display
+  precision using decimal half-even rounding. Returns use the recorded tolerances
+  in percentage points. A sign reversal or replacing zero with a small amount fails.
+  Tool evidence must contain a matching result. Separate account reads must reconcile
+  with the aggregate holdings. Extra account, symbol, timestamp, currency and demo
+  metadata must be supported. The question field cannot contain financial figures.
+  Booleans, NaN,
   infinity, malformed output, wrong accounts/currencies/signs, missing holdings,
   and fabricated financial fields fail. Placeholder account strings such as
   `"None"` are rejected by the answer schema rather than silently normalized.
-- V3 distinguishes required outcomes from independently verified optional facts.
+- The grader distinguishes required outcomes from independently verified optional facts.
   Correct additional same-account totals, holdings, or returns are allowed; wrong
   additional values still fail. Monetary amounts always require the correct
   currency. Percentage-only answers may omit currency. Additional fields are

@@ -154,7 +154,7 @@ class TestGhostfolioAgentChat:
 
                 response = await agent.chat("What's my portfolio worth?")
 
-                assert response == "Your portfolio is worth $100,000."
+                assert "$100,000" not in response and "verify" in response
                 agent.graph.ainvoke.assert_called_once()
 
     @pytest.mark.asyncio

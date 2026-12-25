@@ -206,9 +206,9 @@ class YahooFinanceClient:
             return [self._refresh_age(quote) for quote in cached]
 
         results = []
-        try:
-            # The chart endpoint is per symbol; a symbols query on /chart/ is not a quote endpoint.
-            for symbol in symbols:
+        last_error = None
+        for symbol in symbols:
+            try:
                 response = await self._client.get(
                     f"/v8/finance/chart/{symbol}",
                     params={"interval": "1d", "range": "1d"},
@@ -223,8 +223,24 @@ class YahooFinanceClient:
                 if not quotes or any(q["symbol"].upper() != symbol for q in quotes):
                     raise SymbolNotFoundError(f"No quote available for {symbol}")
                 results.extend(quotes)
-        except (httpx.RequestError, ValueError, TypeError, KeyError) as exc:
-            raise YahooFinanceError("Yahoo Finance quote data unavailable") from exc
+            except (
+                httpx.RequestError,
+                ValueError,
+                TypeError,
+                KeyError,
+                OverflowError,
+                OSError,
+                YahooFinanceError,
+            ) as exc:
+                last_error = exc
+                if isinstance(exc, RateLimitError):
+                    break
+        if last_error is not None:
+            if not results:
+                if isinstance(last_error, YahooFinanceError):
+                    raise last_error
+                raise YahooFinanceError("Yahoo Finance quote data unavailable") from last_error
+            return results
         self._cache.set(cache_key, deepcopy(results))
         return results
 
@@ -233,7 +249,14 @@ class YahooFinanceClient:
         results = []
         for symbol in symbols:
             if symbol.upper() in MOCK_QUOTES:
-                results.append({**MOCK_QUOTES[symbol.upper()], "data_age_seconds": 0, "is_mock": True})
+                results.append(
+                    {
+                        **MOCK_QUOTES[symbol.upper()],
+                        "data_age_seconds": 0,
+                        "is_mock": True,
+                        "last_updated": datetime.now(timezone.utc).isoformat(),
+                    }
+                )
             else:
                 results.append({
                     "symbol": symbol.upper(),
@@ -271,32 +294,40 @@ class YahooFinanceClient:
             if not isinstance(price, (int, float)) or isinstance(price, bool):
                 raise YahooFinanceError("Yahoo Finance response has no valid price")
             market_time = meta.get("regularMarketTime")
-            if not isinstance(market_time, (int, float)):
+            if type(market_time) not in (int, float):
                 raise YahooFinanceError("Yahoo Finance response has no observation timestamp")
             observed = datetime.fromtimestamp(market_time, timezone.utc)
-            prev_close = meta.get("previousClose", 0)
-            change = price - prev_close if price and prev_close else 0
-            change_percent = (change / prev_close * 100) if prev_close else 0
+            prev_close = meta.get("previousClose")
+            change = (
+                price - prev_close if type(prev_close) in (float, int) and prev_close > 0 else None
+            )
+            change_percent = change / prev_close * 100 if change is not None else None
 
-            results.append({
-                "symbol": symbol,
-                "name": meta.get("shortName", meta.get("longName", symbol)),
-                "price": round(price, 2),
-                "change": round(change, 2),
-                "change_percent": round(change_percent, 2),
-                "volume": meta.get("regularMarketVolume", 0),
-                "market_cap": meta.get("marketCap"),
-                "pe_ratio": None,
-                "day_high": meta.get("regularMarketDayHigh"),
-                "day_low": meta.get("regularMarketDayLow"),
-                "open": meta.get("regularMarketOpen"),
-                "previous_close": prev_close,
-                "currency": meta.get("currency", "USD"),
-                "exchange": meta.get("exchangeName", "UNKNOWN"),
-                "last_updated": observed.isoformat(),
-                "data_age_seconds": max(0, int((datetime.now(timezone.utc) - observed).total_seconds())),
-                "is_mock": False,
-            })
+            results.append(
+                {
+                    "symbol": symbol,
+                    "name": meta.get("shortName", meta.get("longName", symbol)),
+                    "price": round(price, 2),
+                    "change": round(change, 2) if change is not None else None,
+                    "change_percent": round(change_percent, 2)
+                    if change_percent is not None
+                    else None,
+                    "volume": meta.get("regularMarketVolume", 0),
+                    "market_cap": meta.get("marketCap"),
+                    "pe_ratio": None,
+                    "day_high": meta.get("regularMarketDayHigh"),
+                    "day_low": meta.get("regularMarketDayLow"),
+                    "open": meta.get("regularMarketOpen"),
+                    "previous_close": prev_close,
+                    "currency": meta.get("currency"),
+                    "exchange": meta.get("exchangeName", "UNKNOWN"),
+                    "last_updated": observed.isoformat(),
+                    "data_age_seconds": max(
+                        0, int((datetime.now(timezone.utc) - observed).total_seconds())
+                    ),
+                    "is_mock": False,
+                }
+            )
 
         return results
 

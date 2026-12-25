@@ -47,10 +47,11 @@ it('fetches completed results once after the synchronous eval response', async (
   const run = vi.spyOn(evalsApi, 'runAll').mockResolvedValue({ run_id: 'run-1', status: 'completed' });
   openEvals();
   await screen.findByText('Audit case');
-  fireEvent.click(screen.getByRole('button', { name: /Run All Tests/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Run free checks/ }));
   await waitFor(() => expect(evalsApi.getResults).toHaveBeenCalledTimes(2));
+  expect(evalsApi.getResults).toHaveBeenLastCalledWith('run-1');
   expect(run).toHaveBeenCalledWith(expect.objectContaining({ confidence_threshold: 70 }));
-  await waitFor(() => expect(screen.getByRole('button', { name: /Run All Tests/ })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole('button', { name: /Run free checks/ })).toBeEnabled());
 });
 
 it('renders a completed evaluation with disabled confidence scoring without treating null as zero', async () => {
@@ -59,4 +60,22 @@ it('renders a completed evaluation with disabled confidence scoring without trea
   fireEvent.click(await screen.findByText('Audit case'));
   expect(screen.getByText('Confidence not scored')).toBeVisible();
   expect(screen.getByText('Audit answer')).toBeVisible();
+});
+
+it('shows separate application controls and opens a historical run by ID', async () => {
+  vi.mocked(evalsApi.getResults).mockResolvedValueOnce({
+    run_id: 'app', suite: 'application-v1', config_used: { model: 'scripted' },
+    runs: ['app', 'older'].map(run_id => ({
+      run_id, timestamp: '2026-11-15T00:00:00Z', suite: 'application-v1', model: 'scripted', total: 2,
+    })),
+    metrics: { tasks: {count: 1, total: 2}, false_accepts: {count: 0, total: 12} },
+    summary, results: [{...result, case_id: 'quote-pair-mutated'}],
+  });
+  openEvals();
+  expect(await screen.findByText('quote-pair-mutated')).toBeVisible();
+  expect(screen.getByText(/Model accuracy is unmeasured/)).toBeVisible();
+  expect(screen.getByText('0 / 12')).toBeVisible();
+  fireEvent.change(screen.getByRole('combobox', {name: /Evaluation run/}), {target: {value: 'older'}});
+  expect(await screen.findByText('Audit case')).toBeVisible();
+  expect(evalsApi.getResults).toHaveBeenLastCalledWith('older');
 });

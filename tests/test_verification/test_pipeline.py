@@ -607,7 +607,7 @@ class TestPortfolioTotalConsistency:
     async def test_portfolio_total_consistency_skips_without_holdings(
         self, pipeline: VerificationPipeline
     ) -> None:
-        """No holdings: skip rule, no warning."""
+        """Missing inventory cannot substantiate a nonzero total or prove a mismatch."""
         response_data = {"total_value": 100000, "holdings": []}
         report = await pipeline.verify_with_data(
             "Your portfolio is worth $100,000.",
@@ -616,6 +616,8 @@ class TestPortfolioTotalConsistency:
         )
         mismatch_warnings = [w for w in report.warnings if w.startswith("PORTFOLIO_TOTAL_MISMATCH:")]
         assert len(mismatch_warnings) == 0
+        assert any(w.startswith("PORTFOLIO_INCOMPLETE") for w in report.warnings)
+        assert not report.passed
 
 
 class TestMarketDataFreshness:

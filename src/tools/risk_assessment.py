@@ -104,6 +104,7 @@ class VolatilityMetrics(BaseModel):
 class RiskAssessmentResult(BaseModel):
     """Result of risk assessment."""
 
+    is_mock: bool = False
     overall_risk_score: float = Field(
         description="Overall risk score from 0-100 (0=lowest risk, 100=highest risk)",
         ge=0,
@@ -226,7 +227,7 @@ def calculate_sector_concentration_score(
     Returns:
         Tuple of (score 10-30, sector allocations dict)
     """
-    # Group by sector (using asset_sub_class as proxy for sector in mock data)
+    # Keep the historical scoring proxy separate from reported sector exposures.
     sector_allocations: dict[str, float] = {}
 
     for h in holdings:
@@ -369,22 +370,13 @@ async def risk_assessment(
                 data = await client.get_portfolio()
                 holdings_data = data.get("holdings", [])
 
-            # Also get performance data for volatility metrics
-            performance_data = await client.get_performance(timeframe="1Y")
-
             if not holdings_data:
-                logger.warning("No holdings data available for risk assessment")
-                return RiskAssessmentResult(
-                    overall_risk_score=0.0,
-                    risk_level="LOW",
-                    concentration_risk=ConcentrationRisk(
-                        top_holdings_pct=0.0,
-                        single_asset_max=0.0,
-                    ),
-                    diversification=DiversificationMetrics(),
-                    recommendations=["Add holdings to your portfolio to begin tracking risk"],
-                    last_updated=datetime.utcnow().isoformat(),
-                )
+                return {"error": "no_holdings", "message": "No holdings to assess."}
+
+            try:
+                performance_data = await client.get_performance(timeframe="1Y")
+            except GhostfolioAPIError:
+                performance_data = {}
 
             # Calculate concentration risk score
             concentration_score, single_asset_max, max_symbol = calculate_concentration_score(
@@ -395,7 +387,13 @@ async def risk_assessment(
             asset_div_score = calculate_diversification_asset_score(holdings_data)
 
             # Calculate sector concentration score
-            sector_score, sector_allocations = calculate_sector_concentration_score(holdings_data)
+            sector_score, _ = calculate_sector_concentration_score(holdings_data)
+            sector_allocations = {}
+            for holding in holdings_data:
+                sector = holding.get("sector")
+                if sector:
+                    pct = holding.get("allocation_pct", holding.get("allocationPct", 0))
+                    sector_allocations[sector] = sector_allocations.get(sector, 0) + pct
 
             # Total risk score (0-100)
             overall_score = concentration_score + asset_div_score + sector_score
@@ -494,6 +492,7 @@ async def risk_assessment(
 
             result = RiskAssessmentResult(
                 overall_risk_score=round(overall_score, 1),
+                is_mock=data.get("is_mock", False),
                 risk_level=risk_level,
                 concentration_risk=concentration_risk,
                 diversification=diversification,

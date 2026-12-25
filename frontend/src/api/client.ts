@@ -57,6 +57,19 @@ async function fetchApi<T>(endpoint: string, options: ApiOptions = {}): Promise<
   return response.json();
 }
 
+export interface Example {
+  id: string;
+  accepted: boolean;
+  reason: string;
+}
+
+export const setupApi = {
+  example: (id: string, signal: AbortSignal) =>
+    fetchApi<Example>('/demo/' + id, { accessToken: '', signal }),
+  status: () => fetchApi<{ sample: boolean; model: boolean }>('/setup'),
+  check: () => fetchApi<{ status: string; next_step: string }>('/ghostfolio/check', { method: 'POST' }),
+};
+
 export const authApi = {
   verify: (accessToken: string) => fetchApi<{ authenticated: boolean }>('/auth/session', { accessToken }),
 };
@@ -115,6 +128,9 @@ export const chatApi = {
 
 // Portfolio API
 export interface PortfolioSummary {
+  currency: string | null;
+  is_mock: boolean | null;
+  unavailable_reason: string | null;
   total_value: number | null;
   performance_ytd: number | null;
   holdings_count: number;
@@ -471,6 +487,17 @@ export interface EvalSummary {
   hallucination_rate: number | null;
 }
 
+export interface EvalResults {
+  run_id?: string;
+  timestamp?: string;
+  suite?: string;
+  config_used?: { model?: string; git_commit?: string; source_sha256?: string; prompt_sha256?: string; grader?: string };
+  runs?: { run_id: string; timestamp: string; suite: string; model: string; total: number }[];
+  metrics?: Record<string, { count: number; total: number } | number>;
+  summary: EvalSummary;
+  results: EvalResult[];
+}
+
 export const evalsApi = {
   getCases: () => fetchApi<EvalCase[]>('/evals/cases'),
   runAll: (config?: Partial<VerificationConfig>) =>
@@ -478,7 +505,8 @@ export const evalsApi = {
       method: 'POST',
       body: config ? { config } : {},
     }),
-  getResults: () => fetchApi<{ summary: EvalSummary; results: EvalResult[] }>('/evals/results'),
+  getResults: (runId?: string) =>
+    fetchApi<EvalResults>('/evals/results' + (runId ? '?run_id=' + encodeURIComponent(runId) : '')),
 };
 
 // Finances API (new)

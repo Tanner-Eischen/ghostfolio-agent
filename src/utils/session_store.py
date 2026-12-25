@@ -10,6 +10,7 @@ Structure:
 """
 
 import hashlib
+import os
 import json
 import threading
 from pathlib import Path
@@ -21,7 +22,7 @@ from src.utils.logging import get_logger
 
 logger = get_logger(__name__)
 
-SESSIONS_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "sessions"
+SESSIONS_DIR = Path(os.getenv("DATA_DIR") or Path(__file__).resolve().parents[2] / "data") / "sessions" / "sample"
 INDEX_FILE = SESSIONS_DIR / "index.json"
 
 

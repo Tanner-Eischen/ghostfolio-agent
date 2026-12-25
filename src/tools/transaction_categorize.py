@@ -1,7 +1,7 @@
 """Transaction Categorization Tool - Classify and analyze transaction patterns."""
 
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from langchain_core.tools import tool
@@ -49,6 +49,9 @@ class Category(BaseModel):
 class TransactionCategorizationResult(BaseModel):
     """Result of transaction categorization."""
 
+    total_fees: float | None = None
+    currency: str | None = None
+    is_mock: bool = False
     categories: list[Category] = Field(description="Transaction categories by type")
     asset_class_breakdown: list[Category] = Field(
         default_factory=list,
@@ -67,6 +70,12 @@ class TransactionCategorizationResult(BaseModel):
 # ============================================================================
 # Pattern Detection
 # ============================================================================
+
+
+def _activity_instant(value: str) -> datetime:
+    """Compare dated fixtures and Ghostfolio timestamps on the same UTC timeline."""
+    stamp = datetime.fromisoformat(value)
+    return stamp.replace(tzinfo=UTC) if stamp.tzinfo is None else stamp.astimezone(UTC)
 
 
 @traceable(name="detect_transaction_patterns", run_type="tool")
@@ -101,7 +110,7 @@ def detect_patterns(orders: list[dict[str, Any]]) -> list[str]:
     for symbol, dates in symbol_purchase_dates.items():
         if len(dates) >= 3:
             # Check if purchases are spread over time (at least 2 weeks apart)
-            date_objs = sorted([datetime.fromisoformat(d) for d in dates])
+            date_objs = sorted([_activity_instant(d) for d in dates])
             time_spans = [(date_objs[i + 1] - date_objs[i]).days for i in range(len(date_objs) - 1)]
             avg_span = sum(time_spans) / len(time_spans) if time_spans else 0
             if avg_span >= 14:  # Average 2+ weeks between purchases
@@ -126,8 +135,8 @@ def detect_patterns(orders: list[dict[str, Any]]) -> list[str]:
 
     if len(sells) >= 2 and len(buys) >= 2:
         # Check if there's selling and buying in same time period
-        sell_dates = [datetime.fromisoformat(o.get("date", "2000-01-01")) for o in sells]
-        buy_dates = [datetime.fromisoformat(o.get("date", "2000-01-01")) for o in buys]
+        sell_dates = [_activity_instant(o.get("date", "2000-01-01")) for o in sells]
+        buy_dates = [_activity_instant(o.get("date", "2000-01-01")) for o in buys]
 
         if sell_dates and buy_dates:
             recent_activity = (
@@ -208,7 +217,10 @@ def generate_insights(
     # 3. Fee awareness
     total_fees = sum(o.get("fee", 0) for o in orders)
     if total_fees > 0:
-        avg_fee_pct = (total_fees / sum(o.get("quantity", 0) * o.get("unitPrice", o.get("unit_price", 0)) for o in orders)) * 100 if orders else 0
+        gross = sum(
+            o.get("quantity", 0) * o.get("unitPrice", o.get("unit_price", 0)) for o in orders
+        )
+        avg_fee_pct = total_fees / gross * 100 if gross else 0
         if avg_fee_pct > 1:
             insights.append(f"Average transaction fees: {avg_fee_pct:.2f}% - consider lower-fee alternatives")
 
@@ -233,8 +245,8 @@ def generate_insights(
         recent_orders = [
             o
             for o in orders
-            if datetime.fromisoformat(o.get("date", "2000-01-01"))
-            > datetime.now() - timedelta(days=30)
+            if _activity_instant(o.get("date", "2000-01-01"))
+            > datetime.now(UTC) - timedelta(days=30)
         ]
         if len(recent_orders) == 0:
             insights.append("No transactions in the last 30 days - portfolio is stable")
@@ -253,8 +265,8 @@ def _calculate_date_range_days(sorted_orders: list[dict[str, Any]]) -> int:
         return 0
 
     try:
-        first_date = datetime.fromisoformat(sorted_orders[0].get("date", ""))
-        last_date = datetime.fromisoformat(sorted_orders[-1].get("date", ""))
+        first_date = _activity_instant(sorted_orders[0].get("date", ""))
+        last_date = _activity_instant(sorted_orders[-1].get("date", ""))
         return max(1, (last_date - first_date).days)
     except (ValueError, TypeError):
         return 0
@@ -379,7 +391,15 @@ async def transaction_categorize(
             # Generate insights
             insights = generate_insights(orders, type_categories, asset_classes)
 
+            currencies = {o.get("currency") for o in orders}
+            if len(currencies) > 1:
+                return {"error": "Transaction totals require a common currency"}
             result = TransactionCategorizationResult(
+                total_fees=round(sum(o["fee"] for o in orders), 2)
+                if all(isinstance(o.get("fee"), (int, float)) for o in orders)
+                else None,
+                currency=next(iter(currencies), None),
+                is_mock=client.is_mock,
                 categories=categories,
                 asset_class_breakdown=asset_breakdown,
                 patterns=patterns,

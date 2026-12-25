@@ -1,5 +1,6 @@
 """Trending Crypto Tool - CoinGecko trending coins."""
 
+from datetime import UTC, datetime
 from typing import Any
 
 from langchain_core.tools import tool
@@ -29,6 +30,8 @@ class TrendingCryptoResult(BaseModel):
     """Result of trending crypto lookup."""
 
     coins: list[TrendingCoin] = Field(description="List of trending coins")
+    is_mock: bool = False
+    retrieved_at: str | None = None
     source: str = Field(default="CoinGecko", description="Data source")
 
 
@@ -57,7 +60,12 @@ async def trending_crypto() -> dict[str, Any]:
             )
             for c in raw
         ]
-        result = TrendingCryptoResult(coins=coins, source="CoinGecko")
+        result = TrendingCryptoResult(
+            coins=coins,
+            source="CoinGecko",
+            is_mock=client.is_mock,
+            retrieved_at=datetime.now(UTC).isoformat(),
+        )
         logger.info(f"Trending crypto: {len(coins)} coins")
         return result.model_dump(mode="json")
     except Exception as e:

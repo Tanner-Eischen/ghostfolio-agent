@@ -281,3 +281,103 @@ async def test_live_account_uses_provider_filter_and_separate_cache(monkeypatch)
         assert (await client.get_portfolio(account_id="a"))["holdings"][0]["quantity"] == 2
         assert (await client.get_portfolio())["holdings"][0]["quantity"] == 5
         assert request.await_count == 3
+
+
+@pytest.mark.parametrize("fraction", [-0.125, 0, None])
+async def test_details_and_v2_performance_keep_base_units(monkeypatch, fraction):
+    # The instrument is priced in USD. Values below are already converted to EUR.
+    async def response(method, path, params):
+        if path == "/api/v1/portfolio/details":
+            assert params == {"range": "max", "withMarkets": "true"}
+            return {
+                "baseCurrency": "EUR",
+                "summary": {"currentValueInBaseCurrency": 489.5, "cashBalanceInBaseCurrency": 0.50},
+                "holdings": {
+                    "ACME": {"quantity": 0.25, "currency": "USD", "valueInBaseCurrency": 489}
+                },
+            }
+        assert path == "/api/v2/portfolio/performance" and params == {"range": "ytd"}
+        perf = {} if fraction is None else {"netPerformancePercentageWithCurrencyEffect": fraction}
+        return {"performance": perf}
+
+    monkeypatch.setattr(ghostfolio.GhostfolioClient, "_ensure_authenticated", AsyncMock())
+    monkeypatch.setattr(
+        ghostfolio.GhostfolioClient, "_request_with_retry", AsyncMock(side_effect=response)
+    )
+    from importlib import import_module
+
+    monkeypatch.setattr(
+        import_module("src.tools.portfolio_analysis"),
+        "GhostfolioClient",
+        lambda: ghostfolio.GhostfolioClient(use_mock=False),
+    )
+    result = await portfolio_analysis.ainvoke({})
+    assert result["total_value"] == 489.5 and result["cash_balance"] == 0.5
+    assert result["currency"] == "EUR"
+    assert result["holdings"][0]["quantity"] == 0.25
+    assert result["performance"]["relative_change"] == fraction
+    assert result["performance"]["absolute_change"] is None
+
+
+async def test_unknown_base_currency_does_not_default_to_instrument_or_usd(monkeypatch):
+    async with ghostfolio.GhostfolioClient(use_mock=False) as client:
+        client._base_currency = None
+        monkeypatch.setattr(client, "_ensure_authenticated", AsyncMock())
+        monkeypatch.setattr(
+            client,
+            "_request_with_retry",
+            AsyncMock(
+                return_value={
+                    "holdings": {
+                        "ACME": {"quantity": 0.25, "currency": "USD", "valueInBaseCurrency": 489}
+                    }
+                }
+            ),
+        )
+        assert (await client.get_portfolio())["currency"] is None
+
+
+async def test_partial_quote_failure_does_not_erase_valid_observation_or_invent_returns():
+    def handler(req):
+        if req.url.path.endswith("MISSING"):
+            return httpx.Response(404)
+        return httpx.Response(
+            200,
+            json={
+                "chart": {
+                    "result": [
+                        {
+                            "meta": {
+                                "symbol": "ACME",
+                                "currency": "GBP",
+                                "regularMarketPrice": 11.50,
+                                "regularMarketTime": int(datetime.now(UTC).timestamp()),
+                            }
+                        }
+                    ]
+                }
+            },
+        )
+
+    async with yahoo_finance.YahooFinanceClient(use_mock=False) as client:
+        await attach_transport(client, handler)
+        (row,) = await client.get_quote(["MISSING", "ACME"])
+        assert row["currency"] == "GBP" and row["price"] == 11.50
+        assert row["change_percent"] is None and row["change"] is None
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"holdings": {}, "hasError": True},
+        {"summary": {"currentValueInBaseCurrency": 0}},
+        {"holdings": {"AAPL": {"quantity": 1}}},
+        {"holdings": {"AAPL": {"quantity": False, "valueInBaseCurrency": 12}}},
+    ],
+)
+async def test_bad_inventory_is_not_an_empty_portfolio(payload, monkeypatch):
+    async with ghostfolio.GhostfolioClient(use_mock=False) as client:
+        monkeypatch.setattr(client, "_ensure_authenticated", AsyncMock())
+        monkeypatch.setattr(client, "_request_with_retry", AsyncMock(return_value=payload))
+        with pytest.raises(ghostfolio.GhostfolioAPIError):
+            await client.get_portfolio()

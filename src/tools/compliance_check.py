@@ -53,6 +53,7 @@ class Violation(BaseModel):
 class ComplianceCheckResult(BaseModel):
     """Result of compliance check."""
 
+    is_mock: bool = False
     compliant: bool = Field(
         description="Whether the portfolio/transactions are compliant (no high/critical violations)"
     )
@@ -484,7 +485,7 @@ async def compliance_check(
         try:
             # Fetch necessary data
             orders = await client.get_orders(account_id=account_id, symbol=symbol)
-            portfolio = await client.get_portfolio()
+            portfolio = await client.get_portfolio(account_id=account_id)
             holdings = portfolio.get("holdings", [])
 
             # Get account value for PDT check
@@ -532,6 +533,7 @@ async def compliance_check(
             unique_recommendations = list(dict.fromkeys(all_recommendations))
 
             result = ComplianceCheckResult(
+                is_mock=portfolio.get("is_mock", False),
                 compliant=compliant,
                 violations=all_violations,
                 warnings=all_warnings,

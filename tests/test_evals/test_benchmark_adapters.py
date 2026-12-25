@@ -369,11 +369,18 @@ async def test_openrouter_pacing_is_shared_across_fresh_requests(monkeypatch):
     monkeypatch.setattr("evals.benchmark.adapters._OPENROUTER_PACERS", WeakKeyDictionary())
     monkeypatch.setattr("evals.benchmark.adapters.MIN_OPENROUTER_INTERVAL_SECONDS", .02)
     sleeper = AsyncMock()
-    with patch("evals.benchmark.adapters.asyncio.sleep", sleeper):
-        await _pace_openrouter_request(httpx.Request("POST", f"{OPENROUTER_BASE_URL}/chat/completions"))
-        await _pace_openrouter_request(httpx.Request("POST", f"{OPENROUTER_BASE_URL}/chat/completions"))
+    with (
+        patch.object(asyncio.get_running_loop(), "time", return_value=10000.0),
+        patch("evals.benchmark.adapters.asyncio.sleep", sleeper),
+    ):
+        await _pace_openrouter_request(
+            httpx.Request("POST", f"{OPENROUTER_BASE_URL}/chat/completions")
+        )
+        await _pace_openrouter_request(
+            httpx.Request("POST", f"{OPENROUTER_BASE_URL}/chat/completions")
+        )
     assert sleeper.await_count == 1
-    assert 0 < sleeper.call_args.args[0] <= .02
+    assert 0 < sleeper.call_args.args[0] <= 0.02 + 1e-9
     with pytest.raises(FreeRouteViolation, match="fixed completions"):
         await _pace_openrouter_request(httpx.Request("POST", "https://other.invalid/api/v1/chat/completions"))
 

@@ -30,13 +30,27 @@ jobs:
         run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
 
       - name: Check for syntax and undefined names
-        run: python -m ruff check src tests --select E9,F63,F7,F82
+        run: python -m ruff check src tests evals --select E9,F63,F7,F82
 
       - name: Run backend tests
         run: python -m pytest -q
 
       - name: Validate legacy evaluation dataset
         run: python -m evals.run_evals --validate
+
+      - name: Check application answers and rejection controls offline
+        env:
+          LANGSMITH_TRACING: "false"
+          LANGCHAIN_TRACING_V2: "false"
+          USE_MOCK_DATA: "true"
+        run: python -m evals.application --output evals/results/ci-application
+
+      - name: Upload synthetic application evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: application-evals
+          path: evals/results/ci-application/
 
       - name: Exercise paired outcome benchmark offline
         env:
@@ -90,17 +104,65 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - service: backend
-            dockerfile: Dockerfile.backend
-          - service: frontend
-            dockerfile: Dockerfile.frontend
+        source: [checkout, zip]
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-
-      - name: Build ${{ matrix.service }} image
-        run: docker build --file "${{ matrix.dockerfile }}" --tag "ghostfolio-agent-${{ matrix.service }}:ci" .
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Prepare an unconfigured checkout or extracted GitHub-style source ZIP
+        shell: bash
+        run: |
+          root="$GITHUB_WORKSPACE"
+          if [[ "${{ matrix.source }}" == zip ]]; then
+            git archive --format zip --output "$RUNNER_TEMP/app.zip" HEAD
+            root="$RUNNER_TEMP/app"
+            unzip -q "$RUNNER_TEMP/app.zip" -d "$root"
+            test ! -d "$root/.git"
+          fi
+          test ! -f "$root/.env"
+          echo "SOURCE=$root" >> "$GITHUB_ENV"
+      - name: Start both containers and time the first verdict
+        run: |
+          cd "$SOURCE"
+          docker compose version
+          docker compose config --quiet
+          time docker compose up --build --wait --wait-timeout 180
+          curl -fsS http://127.0.0.1:3000/api/demo/swapped | jq -e '.accepted == false and .synthetic'
+      - name: Verify the ZIP against an isolated Ghostfolio 3.107.0 account
+        if: matrix.source == 'zip'
+        run: python3 "$SOURCE/scripts/check_ghostfolio_install.py"
+      - name: Check guest access, keyboard navigation and restart
+        run: |
+          cd "$SOURCE/frontend"
+          npm ci
+          npx playwright install --with-deps chromium
+          node scripts/release.mjs
+          cd ..
+          docker compose restart
+          docker compose up --wait --wait-timeout 180
+          curl -fsS http://127.0.0.1:3000/api/demo/quote | jq -e '.accepted'
+      - name: Retry on alternate ports after a bind conflict
+        run: |
+          cd "$SOURCE"
+          docker compose down
+          docker run --name port-holder -d -p 127.0.0.1:3000:80 nginx:alpine
+          if docker compose up -d; then exit 1; fi
+          FRONTEND_PORT=3011 BACKEND_PORT=8011 docker compose up --wait --wait-timeout 180
+          curl -fsS http://127.0.0.1:3011/api/demo/balance | jq -e '.accepted'
+      - name: Store synthetic screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-${{ matrix.source }}
+          path: ${{ env.SOURCE }}/frontend/test-results/
+      - name: Stop test services
+        if: always()
+        run: |
+          cd "$SOURCE"
+          docker compose logs
+          docker compose down
+          docker rm -f port-holder || true
 
   generated-tool-sandbox:
     needs: backend

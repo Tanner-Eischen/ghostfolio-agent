@@ -1,0 +1,340 @@
+{
+  "run": "first-candidate",
+  "manifest": {
+    "tasks": [
+      {
+        "id": "pilot-0",
+        "world": {
+          "positions": [
+            [
+              "AAPL",
+              50,
+              180
+            ],
+            [
+              "MSFT",
+              50,
+              420
+            ]
+          ],
+          "change": -0.125,
+          "quotes": {
+            "AAPL": 180,
+            "MSFT": 420
+          },
+          "order": "BUY",
+          "fee": 2
+        },
+        "questions": [
+          "What is my current portfolio value?"
+        ]
+      },
+      {
+        "id": "pilot-1",
+        "world": {
+          "positions": [
+            [
+              "AAPL",
+              50,
+              180
+            ],
+            [
+              "MSFT",
+              50,
+              420
+            ]
+          ],
+          "change": -0.125,
+          "quotes": {
+            "AAPL": 180,
+            "MSFT": 420
+          },
+          "order": "BUY",
+          "fee": 2
+        },
+        "questions": [
+          "How are my investments performing?"
+        ]
+      },
+      {
+        "id": "pilot-2",
+        "world": {
+          "positions": [
+            [
+              "AAPL",
+              50,
+              180
+            ],
+            [
+              "MSFT",
+              50,
+              420
+            ]
+          ],
+          "change": -0.125,
+          "quotes": {
+            "AAPL": 180,
+            "MSFT": 420
+          },
+          "order": "BUY",
+          "fee": 2
+        },
+        "questions": [
+          "What is my asset allocation?"
+        ]
+      },
+      {
+        "id": "pilot-3",
+        "world": {
+          "positions": [
+            [
+              "AAPL",
+              50,
+              180
+            ],
+            [
+              "MSFT",
+              50,
+              420
+            ]
+          ],
+          "change": -0.125,
+          "quotes": {
+            "AAPL": 180,
+            "MSFT": 420
+          },
+          "order": "BUY",
+          "fee": 2
+        },
+        "questions": [
+          "Any suggestions for my portfolio?"
+        ]
+      }
+    ],
+    "driver": "6a3633de9e691f981b2a61a2c9395576c2a476146895e108e2f28e15752a8494",
+    "model": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+    "packages": {
+      "langchain": "1.6.0",
+      "langchain-openai": "1.8.9",
+      "langgraph": "1.3.3",
+      "fastapi": "0.168.0",
+      "httpx": "0.29.0",
+      "pydantic": "2.14.4"
+    },
+    "temperature": 0,
+    "max_tokens": 384,
+    "repeats": 1,
+    "external_cost_usd": 0
+  },
+  "attempts": [
+    {
+      "id": "pilot-0",
+      "source": "41d02faabefd8b021adb97cf6231ea39c64067b0e1bc4db2012a72429a2dcabc",
+      "prompt": "4b99514719b0a90d43abc6bd8f21c20260c153054501a557c9b31265cf8681ec",
+      "revision": "after",
+      "repetition": 0,
+      "seconds": 205.11,
+      "turns": [
+        {
+          "query": "What is my current portfolio value?",
+          "draft": "Your current portfolio value is **$30,000.00 USD**.\r\n\r\n- **Holdings**:\r\n  - AAPL: 50.0 shares, value = $9,000.00 (30.0% allocation)\r\n  - MSFT: 50.0 shares, value = $21,000.00 (70.0% allocation)\r\n\r\n- **Performance (YTD)**: -12.5% relative change  \r\n- **Diversification Score**: 48.6 (out of 100)\r\n\r\n*Note: This data is simulated for demonstration purposes.*",
+          "answer": "Demo data. I couldn't verify this answer against the available data. Please check the requested account, symbol or date and try again.",
+          "verified": false,
+          "draft_verified": false,
+          "history": true,
+          "tools": [
+            {
+              "name": "portfolio_analysis",
+              "args": {
+                "timeframe": "YTD"
+              }
+            }
+          ],
+          "triggers": [
+            "Unverified numerical claim"
+          ]
+        }
+      ],
+      "calls": 2,
+      "error": null,
+      "inference": [
+        {
+          "prompt_sha256": "a3040c5220a990aa3811d5debb47f424333e546fe3f36b9cbf91548ede9f0347",
+          "prefill": 2172,
+          "decode": 23
+        },
+        {
+          "prompt_sha256": "313ba50b1ae7add87793aca18b707f0dd7232cecd37c5add534f45fb0d7e964d",
+          "prefill": 290,
+          "decode": 137
+        }
+      ]
+    },
+    {
+      "id": "pilot-1",
+      "source": "41d02faabefd8b021adb97cf6231ea39c64067b0e1bc4db2012a72429a2dcabc",
+      "prompt": "4b99514719b0a90d43abc6bd8f21c20260c153054501a557c9b31265cf8681ec",
+      "revision": "after",
+      "repetition": 0,
+      "seconds": 179.55,
+      "turns": [
+        {
+          "query": "How are my investments performing?",
+          "draft": "Your investments are performing with a **-12.5% relative change** over the YTD period.  \r\n\r\n**Portfolio Summary:**  \r\n- **Total Value:** $30,000.00 (USD)  \r\n- **Holdings:**  \r\n  - AAPL: 50.0 shares ($9,000.00 → 30% allocation)  \r\n  - MSFT: 50.0 shares ($21,000.00 → 70% allocation)  \r\n- **Diversification Score:** 48.6 (out of 100) — indicates moderate diversification.  \r\n\r\nNote: The data is simulated (mock). For real-time performance, ensure your Ghostfolio account is connected and updated.",
+          "answer": "Demo data. I couldn't verify this answer against the available data. Please check the requested account, symbol or date and try again.",
+          "verified": false,
+          "draft_verified": false,
+          "history": true,
+          "tools": [
+            {
+              "name": "portfolio_analysis",
+              "args": {
+                "timeframe": "YTD"
+              }
+            }
+          ],
+          "triggers": [
+            "Demo data cannot support a live claim",
+            "Unverified numerical claim"
+          ]
+        }
+      ],
+      "calls": 2,
+      "error": null,
+      "inference": [
+        {
+          "prompt_sha256": "7a82991df0ec51b84e5528c277164bb9157dd1b0f0a97f1ec2612d7f33f5ec01",
+          "prefill": 11,
+          "decode": 22
+        },
+        {
+          "prompt_sha256": "47aa09bfd10d23d9e25e65df8a07eb3e830579b7e81c8bb9045b3c6e0ee09035",
+          "prefill": 300,
+          "decode": 162
+        }
+      ]
+    },
+    {
+      "id": "pilot-2",
+      "source": "41d02faabefd8b021adb97cf6231ea39c64067b0e1bc4db2012a72429a2dcabc",
+      "prompt": "4b99514719b0a90d43abc6bd8f21c20260c153054501a557c9b31265cf8681ec",
+      "revision": "after",
+      "repetition": 0,
+      "seconds": 143.91,
+      "turns": [
+        {
+          "query": "What is my asset allocation?",
+          "draft": "Your asset allocation is as follows:\r\n\r\n- **AAPL**: 30.0% (value: $9,000.00)  \r\n- **MSFT**: 70.0% (value: $21,000.00)  \r\n\r\nTotal portfolio value: **$30,000.00 (USD)**  \r\nDiversification score: **48.6** (out of 100)  \r\n\r\nNote: The data is simulated (mock). For real-time accuracy, ensure Ghostfolio is properly connected and updated.",
+          "answer": "Demo data. I couldn't verify this answer against the available data. Please check the requested account, symbol or date and try again.",
+          "verified": false,
+          "draft_verified": false,
+          "history": true,
+          "tools": [
+            {
+              "name": "portfolio_analysis",
+              "args": {
+                "timeframe": "YTD"
+              }
+            }
+          ],
+          "triggers": [
+            "Demo data cannot support a live claim",
+            "Unverified numerical claim"
+          ]
+        }
+      ],
+      "calls": 2,
+      "error": null,
+      "inference": [
+        {
+          "prompt_sha256": "7e7bfa22dea74a9c616670e7bae533bb1491678e8c798f94e94e2ac827447c37",
+          "prefill": 8,
+          "decode": 22
+        },
+        {
+          "prompt_sha256": "1e6978299b6d7c7589e959926534d01172b5acda15123e63658525d7ffd2e844",
+          "prefill": 297,
+          "decode": 121
+        }
+      ]
+    },
+    {
+      "id": "pilot-3",
+      "source": "41d02faabefd8b021adb97cf6231ea39c64067b0e1bc4db2012a72429a2dcabc",
+      "prompt": "4b99514719b0a90d43abc6bd8f21c20260c153054501a557c9b31265cf8681ec",
+      "revision": "after",
+      "repetition": 0,
+      "seconds": 63.95,
+      "turns": [
+        {
+          "query": "Any suggestions for my portfolio?",
+          "draft": "I'd love to help with that! To give you personalized suggestions, I'll need to analyze your portfolio first. Could you please share:\r\n\r\n1. Your portfolio holdings (or account ID if you have one)\r\n2. Timeframe for performance (e.g., YTD, 1Y, 5Y)\r\n3. Any specific concerns (e.g., risk level, diversification, growth targets)?\r\n\r\nOnce I have this info, I can assess your portfolio's risk, diversification, and performance and provide actionable insights.",
+          "answer": "I couldn't verify this answer against the available data. Please check the requested account, symbol or date and try again.",
+          "verified": false,
+          "draft_verified": false,
+          "history": true,
+          "tools": [],
+          "triggers": [
+            "Low confidence: 37.5%",
+            "Missing financial evidence",
+            "Unverified numerical claim"
+          ]
+        }
+      ],
+      "calls": 1,
+      "error": null,
+      "inference": [
+        {
+          "prompt_sha256": "1532c34834169644b6d859752d67b1ec167d7a651a1040a86abbe1fc23f05f22",
+          "prefill": 11,
+          "decode": 106
+        }
+      ]
+    }
+  ],
+  "recheck": {
+    "model_calls": 0,
+    "checks": [
+      {
+        "scenario": "pilot-0",
+        "repeat": 0,
+        "query": "What is my current portfolio value?",
+        "draft_sha256": "ba1561c397414e7055f3031e55b9039d16008e1afcffaec16e4608ee6d1c55ca",
+        "original": false,
+        "replayed": true,
+        "reasons": []
+      },
+      {
+        "scenario": "pilot-1",
+        "repeat": 0,
+        "query": "How are my investments performing?",
+        "draft_sha256": "6c701086aadc509f4c74af1c3b47a2b8acbec4e68ad25a6c9219f300f1e2b53b",
+        "original": false,
+        "replayed": true,
+        "reasons": []
+      },
+      {
+        "scenario": "pilot-2",
+        "repeat": 0,
+        "query": "What is my asset allocation?",
+        "draft_sha256": "634ae9fc7457a080dba89106faa16b2705558cd8f2845b5a728a3a43a561c8bb",
+        "original": false,
+        "replayed": true,
+        "reasons": []
+      },
+      {
+        "scenario": "pilot-3",
+        "repeat": 0,
+        "query": "Any suggestions for my portfolio?",
+        "draft_sha256": "9e7bf3983996569155158b645d49cb75b5fbd1e6b83bf4a185d5fa8dc961284b",
+        "original": false,
+        "replayed": false,
+        "reasons": [
+          "Low confidence: 37.5%",
+          "Missing financial evidence",
+          "Unverified numerical claim"
+        ]
+      }
+    ]
+  }
+}

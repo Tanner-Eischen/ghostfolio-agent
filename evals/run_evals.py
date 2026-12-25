@@ -644,6 +644,25 @@ async def run_single_eval(agent, eval_case: EvalCase) -> EvalResult:
             if not evaluated.passed:
                 all_passed = False
 
+        # A routing success must never mask rejected or unsupported financial text.
+        if result.tool_calls or response.get("verification_passed") is False:
+            from src.verification.grounding import check_financial_answer
+
+            outputs = [v for v in response.get("tool_outputs", []) if isinstance(v, dict)]
+            issues = check_financial_answer(result.response, outputs, eval_case.input)
+            if response.get("verification_passed") is False:
+                issues.append("Chat verification failed")
+            visible = EvalCriterion(
+                id="visible_answer",
+                description="Answer agrees with tool evidence",
+                check_type="visible_answer",
+                expected=[],
+                actual=issues,
+                passed=not issues,
+            )
+            result.criteria_results.append(visible)
+            result.checks[visible.id] = visible.passed
+            all_passed = all_passed and visible.passed
         result.passed = all_passed
 
         # Historical user preference is an independent signal, never benchmark truth.
@@ -747,12 +766,22 @@ async def run_evaluations(
     console.print("\n[bold]Initializing Ghostfolio Agent...[/bold]")
     console.print(f"[dim]Config: fact_checking={config.fact_checking}, hitl={config.hitl_enabled}, threshold={config.confidence_threshold}%[/dim]")
 
+    from src.utils.config_store import get_agent_config_store
+
+    from src.utils.config import get_settings
+
+    if not get_settings().use_mock_data:
+        raise RuntimeError("Routing evaluations require an isolated sample configuration")
+    model = get_agent_config_store().get("model", "gpt-4o-mini")
     agent = GhostfolioAgent(
+        model=model,
+        enable_tracing=False,
         use_verification=True,
         verification_strict_mode=config.strict_mode,
         verification_config=report.config_used,
     )
 
+    report.config_used = {**report.config_used, "model": model}
     start_time = time.time()
 
     total_items = len(eval_cases)
@@ -935,7 +964,7 @@ def print_report(report: EvalReport, verbose: bool = False):
             )
 
 
-def save_report(report: EvalReport, output_path: str | None = None):
+def save_report(report: EvalReport, output_path: str | None = None, *, write_file: bool = True):
     """Save report to JSON file.
 
     Args:
@@ -1004,7 +1033,9 @@ def save_report(report: EvalReport, output_path: str | None = None):
         ],
     }
 
-    with open(output_path, "w") as f:
+    if not write_file:
+        return report_dict
+    with open(output_path, "w", encoding="utf-8") as f:
         json.dump(report_dict, f, indent=2)
 
     console.print(f"\n[green]Report saved to: {output_path}[/green]")

@@ -1,0 +1,4 @@
+[submodule "ghostfolio"]
+    path = ghostfolio
+    url = https://github.com/ghostfolio/ghostfolio.git
+    update = none

@@ -21,14 +21,16 @@ COPY frontend/package*.json ./
 RUN npm ci
 
 # Copy source code
-COPY frontend/ ./
+COPY frontend/index.html frontend/*.config.* frontend/tsconfig*.json ./
+COPY frontend/src/ ./src/
+COPY frontend/public/ ./public/
 
 # Build arguments for environment variables at build time
 ARG VITE_API_URL
 ENV VITE_API_URL=$VITE_API_URL
 
 # Build the React app
-RUN npm run build
+RUN npm run build && chmod -R a+rX dist
 
 # -----------------------------------------------------------------------------
 # Production stage

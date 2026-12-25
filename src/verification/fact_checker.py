@@ -361,10 +361,10 @@ class FactChecker:
         Parentheses remain punctuation: ``60% ($60,000)`` is an explanatory
         positive amount, not an accounting loss. Only explicit signs change sign.
         """
-        normalized = text.replace("\u2212", "-")
+        normalized = text.replace("\u2212", "-").replace("*", "")
         # A stated score's conventional 100-point scale is not a portfolio value.
         normalized = re.sub(
-            r"(score(?: of| is|:)?\s*[+-]?\d+(?:\.\d+)?)(?:\s+out of\s+|\s*/\s*)100\b",
+            r"(score(?: of| is|:)?\s*[+-]?\d+(?:\.\d+)?)(?:\s+\(?out of\s+|\s*/\s*)100\b",
             r"\1", normalized, flags=re.IGNORECASE,
         )
         pattern = (

@@ -1,6 +1,8 @@
 """Ghostfolio API Client for interacting with Ghostfolio backend."""
 
 import asyncio
+import hashlib
+import math
 from copy import deepcopy
 from datetime import datetime
 from typing import Any
@@ -138,6 +140,142 @@ class AuthenticationError(GhostfolioAPIError):
     """Authentication failed."""
 
     pass
+
+
+class RestrictedPortfolio(GhostfolioAPIError):
+    """The server withheld amounts, so percentages cannot be treated as money."""
+
+
+def _amount(value):
+    if type(value) not in (int, float) or not math.isfinite(value):
+        raise GhostfolioAPIError("Missing or invalid portfolio amount")
+    return float(value)
+
+
+def _details_params(account_id=None):
+    # On 3.107.0, omitted market fields can set hasError on a valid portfolio.
+    params = {"range": "max", "withMarkets": "true"}
+    if account_id is not None:
+        params["accounts"] = account_id
+    return params
+
+
+def _inventory(raw):
+    if not isinstance(raw, dict) or raw.get("hasError") or raw.get("hasErrors"):
+        raise GhostfolioAPIError("Incomplete portfolio")
+    rows = raw.get("holdings")
+    summary = raw.get("summary") or {}
+    if not isinstance(summary, dict) or not isinstance(rows, (list, dict)):
+        raise GhostfolioAPIError("Missing portfolio inventory")
+    if isinstance(rows, list) and (
+        "currentValueInBaseCurrency" in summary and summary["currentValueInBaseCurrency"] is None
+        or "filteredValueInBaseCurrency" in summary and summary["filteredValueInBaseCurrency"] is None
+    ):
+        raise RestrictedPortfolio()
+    holdings = []
+    for key, pos in (rows.items() if isinstance(rows, dict) else enumerate(rows)):
+        if not isinstance(pos, dict):
+            raise GhostfolioAPIError("Incomplete holding")
+        profile = pos.get("assetProfile") or pos
+        if not isinstance(profile, dict):
+            raise GhostfolioAPIError("Invalid profile")
+        symbol = profile.get("symbol") or (key if isinstance(key, str) else None)
+        if not isinstance(symbol, str) or not symbol.strip():
+            raise GhostfolioAPIError("Missing symbol")
+        if "valueInBaseCurrency" in pos and pos["valueInBaseCurrency"] is None:
+            raise RestrictedPortfolio()
+        holdings.append({
+            "symbol": symbol, "name": profile.get("name") or symbol,
+            "quantity": _amount(pos.get("quantity")), "value": _amount(pos.get("valueInBaseCurrency")),
+            "asset_class": profile.get("assetClass"), "assetClass": profile.get("assetClass"),
+            "assetSubClass": profile.get("assetSubClass"),
+            "currency": profile.get("currency"),
+        })
+    return holdings
+
+
+def _portfolio_values(raw, inventory, account_id=None, currency=None):
+    """Separate currency positions once, then reconcile using the requested scope."""
+    summary = raw.get("summary") or {}
+    modern = isinstance(raw["holdings"], list)
+    holdings, balances = [], []
+    for row in inventory:
+        if modern and row["assetClass"] == "LIQUIDITY" and row["assetSubClass"] == "CASH":
+            balances.append(row["value"])
+        else:
+            holdings.append(row)
+    investments = sum(row["value"] for row in holdings)
+    cash = sum(balances)
+    if modern:
+        if "totalCashInBaseCurrency" in summary:
+            reported_cash = _amount(summary["totalCashInBaseCurrency"])
+            if balances and abs(cash - reported_cash) > 0.01:
+                raise GhostfolioAPIError("Cash positions do not reconcile")
+            cash = reported_cash
+        elif not balances and account_id:
+            account = (raw.get("accounts") or {}).get(account_id) or {}
+            if account.get("balance"):
+                if not currency or account.get("currency") != currency:
+                    raise GhostfolioAPIError("Cannot convert account cash")
+                cash = _amount(account["balance"])
+        # currentValueInBaseCurrency may be global even for a single account.
+        if account_id is None and "currentValueInBaseCurrency" in summary:
+            if abs(_amount(summary["currentValueInBaseCurrency"]) - investments) > 0.01:
+                raise GhostfolioAPIError("Investment amounts do not reconcile")
+        reported = summary.get("filteredValueInBaseCurrency")
+    elif account_id is None:
+        cash = _amount(summary.get("cashBalanceInBaseCurrency", 0))
+        reported = summary.get("currentValueInBaseCurrency")
+    else:
+        reported = None
+    if reported is not None and abs(_amount(reported) - investments - cash) > 0.01:
+        raise GhostfolioAPIError("Portfolio amounts do not reconcile")
+    return holdings, investments, cash
+
+
+async def check_ghostfolio(config):
+    """Use a fresh short-lived client, without the agent, session store or shared cache."""
+    def status(code, next_step):
+        return {"status": code, "next_step": next_step}
+
+    if config.use_mock_data or not config.ghostfolio_access_token.strip():
+        return status("setup", "Set USE_MOCK_DATA=false and add the Ghostfolio URL and access token.")
+    try:
+        async with asyncio.timeout(10), httpx.AsyncClient(
+            base_url=config.ghostfolio_api_url, timeout=5, follow_redirects=False
+        ) as client:
+            auth = await client.post("/api/v1/auth/anonymous", json={
+                "accessToken": config.ghostfolio_access_token,
+            })
+            auth.raise_for_status()
+            token = auth.json().get("authToken") or auth.json().get("token")
+            if not isinstance(token, str) or not token:
+                raise ValueError()
+            response = await client.get("/api/v1/portfolio/details", params=_details_params(),
+                                        headers={"Authorization": "Bearer " + token})
+            response.raise_for_status()
+            payload = response.json()
+            holdings, _, cash = _portfolio_values(payload, _inventory(payload))
+            if not holdings and not cash:
+                return status("empty", "Connected. No holdings were returned. Check the account in Ghostfolio.")
+            return status("connected", "Connection verified. Personal chat requires a server model key.")
+    except httpx.HTTPStatusError as exc:
+        code = exc.response.status_code
+        # Ghostfolio 3.107.0 rejects a bad access token with 403 at login.
+        # A 403 after login instead indicates missing portfolio read scope.
+        if code == 401 or (code in (400, 403) and exc.request.url.path.endswith("/anonymous")):
+            return status("rejected", "Replace the Ghostfolio access token on the server, then retry.")
+        if code == 403:
+            return status("limited", "Check read access to portfolio values in Ghostfolio.")
+        if code >= 500 or code == 429:
+            return status("unavailable", "Ghostfolio is unavailable. Try again later.")
+    except RestrictedPortfolio:
+        return status("limited", "Enable access to portfolio values in Ghostfolio.")
+    except (httpx.RequestError, TimeoutError):
+        return status("unavailable", "Check the server URL and network, then retry.")
+    except (ValueError, TypeError, AttributeError, GhostfolioAPIError, httpx.InvalidURL):
+        pass
+    return status("unsupported", "Check the Ghostfolio URL, version and response format.")
 
 
 class RateLimitError(GhostfolioAPIError):
@@ -488,11 +626,15 @@ class GhostfolioClient:
             use_mock: Whether to use mock data
         """
         settings = get_settings()
+        self._base_currency = settings.ghostfolio_base_currency
         self._base_url = base_url or settings.ghostfolio_api_url
         self._access_token = access_token or settings.ghostfolio_access_token
         self._use_mock = settings.use_mock_data if use_mock is None else use_mock
         self._bearer_token: str | None = None
         self._cache = get_cache()
+        self._scope = hashlib.sha256(
+            repr((self._base_url, self._access_token, self._base_currency)).encode()
+        ).hexdigest()
         self._request_count = 0
 
         self._client = httpx.AsyncClient(
@@ -509,6 +651,10 @@ class GhostfolioClient:
         logger.info(
             f"GhostfolioClient initialized (mock={self._use_mock}, url={self._base_url})"
         )
+
+    @property
+    def is_mock(self) -> bool:
+        return self._use_mock
 
     async def _get_headers(self) -> dict[str, str]:
         """Get headers with authentication.
@@ -579,9 +725,8 @@ class GhostfolioClient:
                     raise NotFoundError(f"Resource not found: {endpoint}")
 
                 # Other errors
-                error_msg = response.text[:200]
                 raise GhostfolioAPIError(
-                    f"API error {response.status_code}: {error_msg}"
+                    f"API error {response.status_code}"
                 )
 
             except httpx.TimeoutException:
@@ -619,7 +764,7 @@ class GhostfolioClient:
             return self._bearer_token
 
         # Check cache for existing token
-        cached_token = self._cache.get("ghostfolio:bearer_token")
+        cached_token = self._cache.get(f"ghostfolio:{self._scope}:bearer_token")
         if cached_token:
             logger.debug("Using cached bearer token")
             self._bearer_token = cached_token
@@ -643,7 +788,7 @@ class GhostfolioClient:
                 raise AuthenticationError("No token in authentication response")
 
             # Cache the token
-            self._cache.set("ghostfolio:bearer_token", self._bearer_token)
+            self._cache.set(f"ghostfolio:{self._scope}:bearer_token", self._bearer_token)
             logger.info("Successfully authenticated with Ghostfolio")
 
             return self._bearer_token
@@ -660,11 +805,13 @@ class GhostfolioClient:
         """Get provider-scoped holdings; never infer account ownership from order symbols."""
         if account_id is not None:
             accounts = await self.get_accounts()
-            if not any(account.get("id") == account_id for account in accounts):
+            selected = next((a for a in accounts if a.get("id") == account_id), None)
+            if selected is None:
                 raise NotFoundError(f"Account not found: {account_id}")
         if self._use_mock:
             data = deepcopy(MOCK_PORTFOLIO)
             if account_id is not None:
+                data["account_name"] = selected.get("name")
                 data["holdings"] = deepcopy(MOCK_ACCOUNT_HOLDINGS.get(account_id, []))
                 total = sum(h["value"] for h in data["holdings"])
                 for holding in data["holdings"]:
@@ -672,7 +819,7 @@ class GhostfolioClient:
                 data["totalValue"] = total
             return {**data, "is_mock": True, "last_updated": datetime.utcnow().isoformat()}
 
-        cache_key = f"ghostfolio:portfolio:{account_id}" if account_id is not None else "ghostfolio:portfolio"
+        cache_key = f"ghostfolio:{self._scope}:portfolio:{account_id}" if account_id is not None else f"ghostfolio:{self._scope}:portfolio"
         cached = self._cache.get(cache_key)
         if cached is not None:
             return deepcopy(cached)
@@ -682,41 +829,30 @@ class GhostfolioClient:
         # Ghostfolio API: portfolio data is at /details (not /portfolio)
         raw = await self._request_with_retry(
             "GET", "/api/v1/portfolio/details",
-            params={"range": "max", **({"accounts": account_id} if account_id is not None else {})}
+            params=_details_params(account_id),
         )
-        # Map Ghostfolio details response to our expected shape
-        if raw.get("hasError"):
-            raise GhostfolioAPIError("Ghostfolio could not calculate complete portfolio data")
+        holdings_list = _inventory(raw)
         summary = raw.get("summary") or {}
-        holdings_obj = raw.get("holdings") or {}
-        total_value = float(
-            summary.get("currentValueInBaseCurrency")
-            or summary.get("totalValueInBaseCurrency")
-            or 0
+        modern = isinstance(raw["holdings"], list)
+        currency = (raw.get("baseCurrency") or summary.get("baseCurrency")
+                    or raw.get("currency") or summary.get("currency") or self._base_currency)
+        if not currency and modern:
+            profile = await self._request_with_retry("GET", "/api/v1/user")
+            currency = (profile.get("settings") or {}).get("baseCurrency")
+        if not isinstance(currency, str) or len(currency) != 3 or not currency.isalpha():
+            currency = None
+
+        holdings_list, investments, cash = _portfolio_values(
+            raw, holdings_list, account_id, currency
         )
-        # holdings is symbol -> position; convert to list for tools
-        holdings_list = []
-        for symbol, pos in holdings_obj.items():
-            if not isinstance(pos, dict):
-                continue
-            value = float(pos.get("valueInBaseCurrency", 0))
-            pct = float(pos.get("valueInPercentage", 0)) * 100 if pos.get("valueInPercentage") is not None else 0
-            holdings_list.append({
-                "symbol": symbol,
-                "name": pos.get("name", symbol),
-                "quantity": float(pos.get("quantity", 0)),
-                "value": value,
-                "allocation_pct": pct,
-                "allocationPct": pct,
-                "asset_class": pos.get("assetClass"),
-                "assetClass": pos.get("assetClass"),
-                "currency": pos.get("currency", "USD"),
-            })
-        if account_id is not None:
-            total_value = sum(h["value"] for h in holdings_list)
-            for holding in holdings_list:
-                holding["allocation_pct"] = holding["value"] / total_value * 100 if total_value else 0
-                holding["allocationPct"] = holding["allocation_pct"]
+        net_worth = liabilities = None
+        if modern and account_id is None:
+            net_worth = summary.get("totalValueInBaseCurrency")
+            liabilities = summary.get("liabilitiesInBaseCurrency")
+        total_value = _amount(investments + cash)
+        for holding in holdings_list:
+            holding["allocation_pct"] = holding["value"] / total_value * 100 if total_value else 0
+            holding["allocationPct"] = holding["allocation_pct"]
         data = {
             "is_mock": False,
             "total_value": total_value,
@@ -724,7 +860,11 @@ class GhostfolioClient:
             "holdings": holdings_list,
             "summary": summary,
             "accounts": raw.get("accounts"),
-            "currency": "USD",
+            "cash_balance": cash, "investments": investments,
+            "net_worth": _amount(net_worth) if net_worth is not None else None,
+            "liabilities": _amount(liabilities) if liabilities is not None else None,
+            "account_name": selected.get("name") if account_id is not None else None,
+            "currency": currency.upper() if currency else None,
             "last_updated": datetime.utcnow().isoformat(),
         }
         # Cache the result
@@ -744,7 +884,7 @@ class GhostfolioClient:
             return deepcopy(MOCK_POSITIONS)
 
         # Check cache
-        cache_key = "ghostfolio:positions"
+        cache_key = f"ghostfolio:{self._scope}:positions"
         cached = self._cache.get(cache_key)
         if cached:
             logger.debug("Returning cached positions data")
@@ -824,20 +964,16 @@ class GhostfolioClient:
         # Build query params
         params: dict[str, Any] = {}
         if account_id:
-            params["accountId"] = account_id
+            params["accounts"] = account_id
         if symbol:
             params["symbol"] = symbol.upper()
-        if start_date:
-            params["startDate"] = start_date
-        if end_date:
-            params["endDate"] = end_date
-
+        # Apply absolute date filters below. Ghostfolio accepts relative ranges.
         # Support legacy filters dict
         if filters:
             params.update(filters)
 
         # Check cache
-        cache_key = f"ghostfolio:orders:{hash(frozenset(params.items()))}"
+        cache_key = f"ghostfolio:{self._scope}:orders:{hash(frozenset(params.items()))}:{start_date}:{end_date}"
         cached = self._cache.get(cache_key)
         if cached:
             logger.debug("Returning cached orders data")
@@ -846,9 +982,29 @@ class GhostfolioClient:
         await self._ensure_authenticated()
 
         data = await self._request_with_retry(
-            "GET", "/api/v1/order", params=params if params else None
+            "GET", "/api/v1/activities", params=params or None
         )
-        orders = data if isinstance(data, list) else data.get("activities", [])
+        rows = data if isinstance(data, list) else data.get("activities")
+        if not isinstance(rows, list) or (isinstance(data, dict) and data.get("count", len(rows)) > len(rows)):
+            raise GhostfolioAPIError("Incomplete transaction history")
+        orders = []
+        for row in rows:
+            date = str(row.get("date") or "")[:10]
+            if (start_date and date < start_date) or (end_date and date > end_date):
+                continue
+            profile = row.get("SymbolProfile") or row.get("assetProfile") or {}
+            ticker = row.get("symbol") or profile.get("symbol")
+            owner = row.get("accountId") or (row.get("account") or row.get("Account") or {}).get("id")
+            if account_id and owner != account_id or symbol and ticker != symbol.upper():
+                raise GhostfolioAPIError("Unexpected transaction scope")
+            if not row.get("isDraft"):
+                # The pinned server leaves currency null for activities denominated
+                # in the instrument's own currency.
+                orders.append({
+                    **row, "symbol": ticker, "accountId": owner,
+                    "currency": row.get("currency") or profile.get("currency"),
+                    "assetClass": row.get("assetClass") or profile.get("assetClass") or "UNKNOWN",
+                })
 
         # Cache the result
         self._cache.set(cache_key, deepcopy(orders))
@@ -867,7 +1023,7 @@ class GhostfolioClient:
             return deepcopy(MOCK_ACCOUNTS)
 
         # Check cache
-        cache_key = "ghostfolio:accounts"
+        cache_key = f"ghostfolio:{self._scope}:accounts"
         cached = self._cache.get(cache_key)
         if cached:
             logger.debug("Returning cached accounts data")
@@ -915,7 +1071,7 @@ class GhostfolioClient:
             return result
 
         # Check cache
-        cache_key = f"ghostfolio:performance:{timeframe}:{account_id or 'all'}"
+        cache_key = f"ghostfolio:{self._scope}:performance:{timeframe}:{account_id or 'all'}"
         cached = self._cache.get(cache_key)
         if cached:
             logger.debug("Returning cached performance data")
@@ -923,13 +1079,23 @@ class GhostfolioClient:
 
         await self._ensure_authenticated()
 
-        params = {"range": timeframe}
+        params = {"range": {"Today": "1d", "Max": "max"}.get(timeframe, timeframe.lower())}
         if account_id:
             params["accounts"] = account_id
 
-        data = await self._request_with_retry(
-            "GET", "/api/v1/portfolio/performance", params=params
-        )
+        data = await self._request_with_retry("GET", "/api/v2/portfolio/performance", params=params)
+        if data.get("hasError") or data.get("hasErrors") or data.get("timeframe", timeframe) != timeframe:
+            raise GhostfolioAPIError("Performance unavailable for this period")
+        if "performance" in data:
+            metrics = data.get("performance") or {}
+            data = {
+                **metrics,
+                "absoluteChange": metrics.get("netPerformanceWithCurrencyEffect"),
+                "relativeChange": metrics.get(
+                    "netPerformancePercentageWithCurrencyEffect",
+                    metrics.get("netPerformanceInPercentageWithCurrencyEffect"),
+                ),
+            }
 
         # Add metadata
         data["timeframe"] = timeframe
@@ -956,7 +1122,7 @@ class GhostfolioClient:
             return {**deepcopy(MOCK_PORTFOLIO), "access_id": access_id, "is_mock": True}
 
         # Check cache
-        cache_key = f"ghostfolio:public:{access_id}"
+        cache_key = f"ghostfolio:{self._scope}:public:{access_id}"
         cached = self._cache.get(cache_key)
         if cached:
             logger.debug("Returning cached public portfolio data")
@@ -974,13 +1140,9 @@ class GhostfolioClient:
 
     def clear_cache(self) -> None:
         """Clear all cached data."""
-        self._cache.delete("ghostfolio:bearer_token")
-        self._cache.delete("ghostfolio:portfolio")
-        self._cache.delete("ghostfolio:positions")
-        self._cache.delete("ghostfolio:accounts")
-        # Clear orders and performance caches (they have dynamic keys)
-        self._cache._cache.clear()  # Clear all cache entries
-        logger.info("Cleared all Ghostfolio cache")
+        self._bearer_token = None
+        self._cache.clear_prefix(f"ghostfolio:{self._scope}:")
+        logger.info("Cleared Ghostfolio connection cache")
 
     def get_stats(self) -> dict[str, Any]:
         """Get client statistics.
@@ -993,7 +1155,7 @@ class GhostfolioClient:
             "use_mock": self._use_mock,
             "authenticated": self._bearer_token is not None,
             "base_url": self._base_url,
-            "cache": self._cache.get_stats(),
+            "cache": self._cache.get_stats(f"ghostfolio:{self._scope}:"),
         }
 
     async def close(self) -> None:

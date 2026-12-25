@@ -56,6 +56,7 @@ async def run_trial(
     try:
         agent = agent_factory(config, deepcopy(fixture))
         metadata = agent.metadata
+        prior_calls = []
         for index, turn in enumerate(scenario.turns):
             try:
                 raw = await asyncio.wait_for(agent.turn(turn.message, session_id), timeout=config.timeout_seconds)
@@ -64,7 +65,8 @@ async def run_trial(
                 status = "invalid_response"
                 errors.append(f"Turn {index}: response does not match the answer contract ({exc.error_count()} errors)")
                 break
-            checks = grade_turn(reply, turn.reference)
+            checks = grade_turn(reply, turn.reference, prior_calls=prior_calls)
+            prior_calls.extend(reply.tool_calls)
             passed = bool(checks) and all(check.passed for check in checks if check.gating)
             if reply.error:
                 status = "infrastructure_error"

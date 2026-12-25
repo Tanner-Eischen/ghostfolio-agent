@@ -7,3 +7,9 @@
 /docs/evaluations/**/*.json linguist-generated=true
 /docs/evaluations/**/*.jsonl linguist-generated=true
 /docs/evaluations/**/REPORT.md linguist-generated=true
+
+# ZIP downloads do not need upstream source or legacy local reports.
+/ghostfolio export-ignore
+/evals/results export-ignore
+/ghostfolio-local export-ignore
+/frontend/public/vite.svg export-ignore

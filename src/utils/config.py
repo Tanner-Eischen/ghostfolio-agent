@@ -80,13 +80,14 @@ class Settings(BaseSettings):
     anthropic_api_key: str = Field(default="", description="Anthropic API key (optional fallback)")
 
     # LangSmith Observability (new format)
-    langsmith_tracing: bool = True
+    langsmith_tracing: bool = False
     langsmith_endpoint: str = "https://api.smith.langchain.com"
     langsmith_api_key: str = Field(default="", description="LangSmith API key")
     langsmith_project: str = "AgentForge"
     langsmith_workspace_id: str = Field(default="", description="LangSmith workspace ID for org-scoped keys")
 
     # Ghostfolio Configuration
+    ghostfolio_base_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
     ghostfolio_api_url: str = "http://localhost:3333"
     ghostfolio_access_token: str = Field(default="", description="Ghostfolio access token")
     use_mock_data: bool = True
@@ -137,6 +138,11 @@ class Settings(BaseSettings):
         default=None,
         description="Regex for dynamic origins (e.g. Railway). Set empty to disable.",
     )
+
+    @property
+    def model_ready(self) -> bool:
+        value = self.openai_api_key.strip().lower()
+        return bool(value) and not value.startswith(("your", "sk-your", "replace", "changeme"))
 
     @property
     def cors_origins_list(self) -> list[str]:

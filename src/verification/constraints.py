@@ -137,6 +137,8 @@ class ConstraintValidator:
                 h.get("allocation_pct", h.get("allocationPct", 0))
                 for h in holdings
             ]
+            if total_value > 0 and response.get("cash_balance"):
+                allocations.append(response["cash_balance"] / total_value * 100)
             self.validate_allocation(allocations)
 
         # Check diversification score
@@ -445,7 +447,7 @@ class ConstraintValidator:
         Returns:
             True if valid, False otherwise
         """
-        if currency.upper() not in self.VALID_CURRENCIES:
+        if not isinstance(currency, str) or currency.upper() not in self.VALID_CURRENCIES:
             self._add_violation(
                 "currency",
                 currency,

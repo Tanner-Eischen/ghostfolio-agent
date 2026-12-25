@@ -1,25 +1,16 @@
 # =============================================================================
-# Ghostfolio Agent Dockerfile
+# Ghostfolio Agent - FastAPI Backend Dockerfile (Railway)
 # =============================================================================
-# Multi-stage build for optimized image size
+# Optimized for Railway deployment of the FastAPI backend only
 #
-# Usage:
-#   Local development (with docker-compose):
-#     docker-compose up --build
-#
-#   Railway deployment:
-#     Backend: Dockerfile.backend (or railway.backend.toml)
-#     Frontend: Dockerfile.frontend (or railway.json / railway.frontend.toml)
-#
-#   Manual run:
-#     docker build -t ghostfolio-agent .
-#     docker run -p 8000:8000 --env-file .env ghostfolio-agent
+# Build: docker build -f Dockerfile.backend -t ghostfolio-agent-backend .
+# Run:   docker run -p 8000:8000 --env-file .env ghostfolio-agent-backend
 # =============================================================================
 
 # -----------------------------------------------------------------------------
 # Builder stage
 # -----------------------------------------------------------------------------
-FROM python:3.11-slim as builder
+FROM python:3.12-slim AS builder
 
 WORKDIR /app
 
@@ -41,11 +32,11 @@ RUN pip install --no-cache-dir --upgrade pip && \
 # -----------------------------------------------------------------------------
 # Production stage
 # -----------------------------------------------------------------------------
-FROM python:3.11-slim as production
+FROM python:3.12-slim AS production
 
 WORKDIR /app
 
-# Install runtime dependencies (including git for repo connect / clone)
+# Install runtime dependencies (including git for repo cloning)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     git \
@@ -60,24 +51,28 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app
 
-# Create non-root user for security
-RUN useradd --create-home --shell /bin/bash appuser
+# Create non-root user and data directory with proper permissions
+RUN useradd --create-home --shell /bin/bash appuser && \
+    mkdir -p /app/data && \
+    chown -R appuser:appuser /app/data
+
+# Set data directory environment variable
+ENV DATA_DIR=/app/data
+
 USER appuser
 
 # Copy application code
-COPY --chown=appuser:appuser . .
+COPY --chown=appuser:appuser src/ ./src/
+COPY --chown=appuser:appuser evals/ ./evals/
+COPY --chown=appuser:appuser pyproject.toml requirements.txt ./
 
 # Railway provides PORT environment variable
-# Default to 8000 for local development
 ENV PORT=8000
+EXPOSE 8000
 
-# Expose ports (FastAPI: 8000, Streamlit: 8501)
-EXPOSE 8000 8501
-
-# Health check (uses PORT env var for Railway compatibility)
+# Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD curl -f http://localhost:${PORT:-8000}/health || exit 1
 
-# Default command (can be overridden in docker-compose or Railway)
-# Uses PORT environment variable for Railway compatibility
-CMD uvicorn src.api.routes:app --host 0.0.0.0 --port ${PORT:-8000}
+# Start command using Railway's PORT
+CMD ["sh", "-c", "exec uvicorn src.api.routes:app --host 0.0.0.0 --port ${PORT:-8000}"]

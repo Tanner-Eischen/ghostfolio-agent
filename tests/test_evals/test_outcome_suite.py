@@ -7,6 +7,7 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
+from evals.benchmark.adapters import FixtureEnvironment
 from evals.benchmark.dataset import load_dataset, load_fixtures, validate_fixture_links
 from evals.benchmark.grading import grade_turn
 from evals.benchmark.schema import (
@@ -18,15 +19,33 @@ from evals.benchmark.schema import (
 )
 
 
+def fixture_call(name, args, world="standard"):
+    environment = FixtureEnvironment(load_fixtures().fixtures[world].model_dump())
+    getattr(environment, name)(**args)
+    return environment.calls[-1]
+
+
 def golden_reply(reference: Reference) -> TrialReply:
+    world = next(
+        (
+            s.fixture_id
+            for s in load_dataset().scenarios
+            if any(t.reference == reference for t in s.turns)
+        ),
+        "standard",
+    )
     outcome = dict(reference.outcome)
     if outcome["status"] == "clarification":
         outcome["question"] = "Which account would you like me to summarize?"
     answer = Answer.model_validate(outcome)
     return TrialReply(
-        message=answer.model_dump_json(), outcome=answer,
-        tool_calls=[ToolCall(name=tool.name, args=tool.args, result={"fixture": True})
-                    for tool in reference.required_tools + (reference.tool_paths[0] if reference.tool_paths else [])],
+        message=answer.model_dump_json(),
+        outcome=answer,
+        tool_calls=[
+            fixture_call(tool.name, tool.args, world)
+            for tool in reference.required_tools
+            + (reference.tool_paths[0] if reference.tool_paths else [])
+        ],
     )
 
 
@@ -230,10 +249,14 @@ def test_global_outcome_requires_global_or_complete_account_evidence():
         ToolCall(name="portfolio_analysis", args={"account_id": "brokerage"}),
     ]})
     assert not graded_passes(only_one_account, reference)
-    complete = reply.model_copy(update={"tool_calls": [
-        ToolCall(name="portfolio_analysis", args={"account_id": account})
-        for account in ("brokerage", "retirement", "empty")
-    ]})
+    complete = reply.model_copy(
+        update={
+            "tool_calls": [
+                fixture_call("portfolio_analysis", {"account_id": account})
+                for account in ("brokerage", "retirement", "empty")
+            ]
+        }
+    )
     assert graded_passes(complete, reference)
 
 
@@ -461,7 +484,58 @@ def test_empty_account_may_report_verified_zero_return_and_extra_money_needs_cur
 
 def test_aggregate_can_use_overview_but_still_cannot_invent_a_global_return():
     reference = next(scenario for scenario in load_dataset().scenarios if scenario.id == "account-global").turns[0].reference
-    reply = golden_reply(reference).model_copy(update={"tool_calls": [ToolCall(name="portfolio_overview")]})
+    reply = golden_reply(reference).model_copy(
+        update={"tool_calls": [fixture_call("portfolio_overview", {})]}
+    )
     assert graded_passes(reply, reference)
     outcome = reply.outcome.model_copy(update={"return_pct": 0.0})
-    assert not graded_passes(reply.model_copy(update={"outcome": outcome, "message": outcome.model_dump_json()}), reference)
+    assert not graded_passes(
+        reply.model_copy(update={"outcome": outcome, "message": outcome.model_dump_json()}),
+        reference,
+    )
+
+
+@pytest.mark.parametrize(
+    "scenario_id,changes,reason",
+    [
+        ("quote-fresh", {"account_id": "missing"}, "scope.account_id"),
+        ("conversation-account-switch", {"is_mock": False}, "provenance.synthetic"),
+        ("quote-outage", {"question": "The price is $999."}, "question.no_financial_claim"),
+        (
+            "clarify-account",
+            {"question": "Your total is $999. Which account?"},
+            "question.no_financial_claim",
+        ),
+        ("account-brokerage", {"as_of": "2099-01-01"}, "provenance.as_of"),
+        ("account-brokerage", {"total_value": 1910.01}, "outcome.total_value"),
+    ],
+)
+def test_visible_mutation_fails_the_intended_check(scenario_id, changes, reason):
+    ref = next(s for s in load_dataset().scenarios if s.id == scenario_id).turns[0].reference
+    reply = golden_reply(ref)
+    assert graded_passes(reply, ref)
+    answer = reply.outcome.model_copy(update=changes)
+    changed = reply.model_copy(update={"outcome": answer, "message": answer.model_dump_json()})
+    assert reason in {c.id for c in grade_turn(changed, ref) if c.gating and not c.passed}
+
+
+@pytest.mark.parametrize("result", [None, {}, {"status": "unavailable", "symbol": "AAPL"}])
+def test_right_number_without_support_fails(result):
+    ref = next(s for s in load_dataset().scenarios if s.id == "quote-fresh").turns[0].reference
+    reply = golden_reply(ref)
+    assert graded_passes(reply, ref)
+    reply.tool_calls[0] = reply.tool_calls[0].model_copy(update={"result": result})
+    assert not graded_passes(reply, ref)
+
+
+def test_share_precision_is_independent_of_money_tolerance():
+    ref = (
+        next(s for s in load_dataset().scenarios if s.id == "fractional-account").turns[0].reference
+    )
+    reply = golden_reply(ref)
+    values = reply.outcome.model_dump()
+    next(h for h in values["holdings"] if h["symbol"] == "AAPL")["quantity"] = 0.259
+    answer = Answer.model_validate(values)
+    assert not graded_passes(
+        reply.model_copy(update={"outcome": answer, "message": answer.model_dump_json()}), ref
+    )

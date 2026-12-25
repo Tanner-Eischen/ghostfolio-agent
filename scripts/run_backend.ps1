@@ -2,8 +2,8 @@
 # Usage: .\scripts\run_backend.ps1   or   .\scripts\run_backend.ps1 -Port 8002
 param([int]$Port = 8002)
 $ErrorActionPreference = "Stop"
-$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$venvPython = Join-Path $root ".venv" "Scripts" "python.exe"
+$root = Split-Path -Parent $PSScriptRoot
+$venvPython = Join-Path $root ".venv\Scripts\python.exe"
 
 if (-not (Test-Path $venvPython)) {
     Write-Host "Creating .venv and installing dependencies..."
@@ -15,4 +15,3 @@ if (-not (Test-Path $venvPython)) {
 
 Set-Location $root
 & $venvPython -m uvicorn src.api.routes:app --reload --port $Port
-w

@@ -1,6 +1,7 @@
 """Portfolio Analysis Tool - Analyze holdings, allocation, and performance."""
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 from langchain_core.tools import tool
@@ -50,8 +51,14 @@ class Holding(BaseModel):
 class Performance(BaseModel):
     """Portfolio performance metrics."""
 
-    absolute_change: float = Field(description="Absolute change in value")
-    relative_change: float = Field(description="Relative change as decimal (e.g., 0.10 = 10%)")
+    absolute_change: float | None = Field(
+        default=None, allow_inf_nan=False, description="Absolute change in value"
+    )
+    relative_change: float | None = Field(
+        default=None,
+        allow_inf_nan=False,
+        description="Relative change as decimal (e.g., 0.10 = 10%)",
+    )
     timeframe: str = Field(description="Timeframe of performance calculation")
 
 
@@ -67,7 +74,12 @@ class PortfolioAnalysisResult(BaseModel):
         ge=0,
         le=100,
     )
-    currency: str = Field(default="USD", description="Base currency of the portfolio")
+    currency: str | None = Field(default="USD", description="Base currency of the portfolio")
+    investments: float | None = Field(default=None, allow_inf_nan=False)
+    net_worth: float | None = Field(default=None, allow_inf_nan=False)
+    liabilities: float | None = Field(default=None, allow_inf_nan=False)
+    cash_balance: float = Field(default=0, allow_inf_nan=False)
+    account_name: str | None = None
     last_updated: str = Field(description="Timestamp of last data update")
     data_source: str = Field(default="ghostfolio", description="Source of portfolio data")
     is_mock: bool = Field(default=False, description="True when these are synthetic demo holdings")
@@ -174,7 +186,7 @@ async def portfolio_analysis(
         logger.warning(f"Invalid timeframe '{timeframe}', defaulting to YTD")
         timeframe = "YTD"
 
-    logger.info(f"Analyzing portfolio (account_id={account_id}, timeframe={timeframe})")
+    logger.info("Analyzing portfolio")
 
     async with GhostfolioClient() as client:
         try:
@@ -183,8 +195,20 @@ async def portfolio_analysis(
             holdings_data = portfolio_data.get("holdings", [])
 
             # Fetch performance data
-            performance_data = await client.get_performance(timeframe=timeframe, account_id=account_id)
+            try:
+                performance_data = await client.get_performance(
+                    timeframe=timeframe, account_id=account_id
+                )
+            except GhostfolioAPIError:
+                performance_data = None
 
+            if any(
+                not isinstance(h, dict)
+                or not h.get("symbol")
+                or any(type(h.get(key)) not in (float, int) for key in ("value", "quantity"))
+                for h in holdings_data
+            ):
+                return {"error": "incomplete_portfolio"}
             # Build holdings list
             holdings = [
                 Holding(
@@ -199,26 +223,31 @@ async def portfolio_analysis(
             ]
 
             # Calculate total value
-            total_value = sum(h.value for h in holdings) if holdings else 0.0
-            if total_value == 0.0 and account_id is None:
-                total_value = float(portfolio_data.get("total_value", portfolio_data.get("totalValue", 0)))
+            cash = Decimal(str(portfolio_data.get("cash_balance", 0)))
+            total = sum((Decimal(str(h.value)) for h in holdings), cash)
+            reported = portfolio_data.get("total_value", portfolio_data.get("totalValue"))
+            if not total.is_finite() or (
+                reported is not None and abs(total - Decimal(str(reported))) > Decimal("0.01")
+            ):
+                return {"error": "inconsistent_portfolio_total"}
+            total_value = float(total)
 
             # Calculate diversification score
             diversification_score = calculate_diversification_score(holdings_data)
 
             # Build performance metrics
-            perf = portfolio_data.get("performance", {})
-            if performance_data:
-                perf = performance_data
+            perf = performance_data or {}
+            if perf.get("timeframe", timeframe) != timeframe or perf.get("hasError"):
+                perf = {}
 
             performance = Performance(
-                absolute_change=float(perf.get("absolute_change", perf.get("absoluteChange", 0))),
-                relative_change=float(perf.get("relative_change", perf.get("relativeChange", 0))),
+                absolute_change=perf.get("absolute_change", perf.get("absoluteChange")),
+                relative_change=perf.get("relative_change", perf.get("relativeChange")),
                 timeframe=timeframe,
             )
 
             # Get currency and last updated
-            currency = portfolio_data.get("currency", "USD")
+            currency = portfolio_data.get("currency")
             last_updated = portfolio_data.get("last_updated", datetime.utcnow().isoformat())
 
             result = PortfolioAnalysisResult(
@@ -231,11 +260,11 @@ async def portfolio_analysis(
                 data_source="ghostfolio",
                 is_mock=portfolio_data.get("is_mock", False),
                 account_filter=account_id,
-            )
-
-            logger.info(
-                f"Portfolio analysis complete: ${total_value:,.2f} total, "
-                f"{len(holdings)} holdings, {diversification_score:.1f} diversification score"
+                cash_balance=float(cash),
+                investments=portfolio_data.get("investments"),
+                net_worth=portfolio_data.get("net_worth"),
+                liabilities=portfolio_data.get("liabilities"),
+                account_name=portfolio_data.get("account_name"),
             )
 
             # Return dict for JSON-serializable tool output (evals field_present checks)

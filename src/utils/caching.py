@@ -36,10 +36,16 @@ class CacheManager:
         """Clear all cached values."""
         self._cache.clear()
 
-    def get_stats(self) -> dict[str, Any]:
+    def clear_prefix(self, prefix: str) -> None:
+        """Invalidate one provider connection without clearing other cached sources."""
+        for key in list(self._cache):
+            if key.startswith(prefix):
+                self.delete(key)
+
+    def get_stats(self, prefix: str = "") -> dict[str, Any]:
         """Get cache statistics."""
         return {
-            "size": len(self._cache),
+            "size": sum(key.startswith(prefix) for key in self._cache) if prefix else len(self._cache),
             "maxsize": self._cache.maxsize,
             "ttl": self._ttl,
         }

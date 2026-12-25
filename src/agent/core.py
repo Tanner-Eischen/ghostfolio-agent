@@ -6,17 +6,21 @@ portfolio analysis, risk assessment, and financial insights.
 """
 
 import asyncio
+import json
+import re
 import time
 import uuid
-from contextlib import suppress
 from datetime import datetime, timedelta
+from functools import wraps
 from typing import Any
 
 from langchain.agents import create_agent
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
+from langchain_core.tools import StructuredTool
 from langchain_openai import ChatOpenAI
 from langsmith import traceable
 from langsmith.run_helpers import get_current_run_tree
+from pydantic import BaseModel
 
 from src.agent.prompts import SYSTEM_PROMPT
 from src.tools import get_all_tools
@@ -27,6 +31,8 @@ from src.utils.session_store import SessionStore
 from src.utils.tracing import configure_langsmith, get_trace_url
 from src.utils.usage_tracker import log_usage
 from src.verification import VerificationPipeline
+from src.verification.observations import includes_demo_data
+from src.verification.grounding import share_count_symbol, supported_partial
 
 logger = get_logger(__name__)
 
@@ -59,6 +65,95 @@ def _friendly_error_message(exc: Exception) -> str:
         "Something went wrong while I was handling that. "
         "You can try rephrasing, or ask me something else—for example “What can you help me with?” or “How do I set up my portfolio connection?”"
     )
+
+
+def _graph_tool(tool):
+    """Keep native results for direct callers and send JSON through LangGraph."""
+    if not isinstance(tool, StructuredTool) or tool.coroutine is None:
+        return tool
+    invoke = tool.coroutine
+
+    @wraps(invoke)
+    async def serialize(*args, **kwargs):
+        result = await invoke(*args, **kwargs)
+        return result.model_dump(mode="json") if isinstance(result, BaseModel) else result
+
+    return tool.model_copy(update={"coroutine": serialize})
+
+
+def _tool_result(msg: ToolMessage, call: dict[str, Any]) -> dict[str, Any]:
+    """Only accept a structured result from the matching invocation."""
+    if msg.status == "error" or (msg.name and msg.name != call["name"]):
+        return {"error": "Tool request failed or did not match its result"}
+    try:
+        data = json.loads(msg.content) if isinstance(msg.content, str) else msg.content
+    except (ValueError, TypeError):
+        return {"error": "No structured result was returned"}
+    if not isinstance(data, dict) or "error" in data:
+        return data if isinstance(data, dict) else {"error": "Invalid tool response"}
+    args = call["args"]
+    try:
+        if call["name"] == "market_data_lookup":
+            from src.tools.market_data_lookup import MarketDataLookupResult
+
+            parsed = MarketDataLookupResult.model_validate(data, strict=True)
+            requested = {s.strip().upper() for s in args["symbols"]}
+            returned = {row.symbol for row in parsed.data}
+            if (
+                returned | set(parsed.errors) != requested
+                or returned.intersection(parsed.errors)
+                or len(returned) != len(parsed.data)
+                or parsed.successful_lookups != len(returned)
+            ):
+                return {"error": "Quote symbols did not match the request"}
+        elif call["name"] == "portfolio_analysis":
+            from src.tools.portfolio_analysis import PortfolioAnalysisResult
+
+            portfolio = PortfolioAnalysisResult.model_validate(data, strict=True)
+            if portfolio.account_filter != args.get(
+                "account_id"
+            ) or portfolio.performance.timeframe != args.get("timeframe", "YTD"):
+                return {"error": "Portfolio scope or timeframe did not match the request"}
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return {"error": "Invalid tool response"}
+    return data
+
+
+def _unscoped_quantity_request(message: str, history: list[BaseMessage]) -> str | None:
+    """Resolve a follow-up's intent without treating a previous value as fresh data."""
+    symbol = share_count_symbol(message)
+    if not symbol:
+        return None
+    previous = [str(m.content) for m in history if isinstance(m, HumanMessage)]
+    if any(re.search(r"\b(?:account(?:_id)?|retirement|brokerage|ira)\b", q, re.I) for q in previous):
+        return None
+    if any(
+        call.get("args", {}).get("account_id")
+        for m in history if isinstance(m, AIMessage) for call in m.tool_calls
+    ):
+        return None
+    ownership = r"\b(?:my|i (?:hold|own|have))\b"
+    if re.search(ownership, message, re.I):
+        return symbol
+    if previous and share_count_symbol(previous[-1]) and re.search(ownership, previous[-1], re.I):
+        return symbol
+    return None
+
+
+async def _lookup_quantity(tool, symbol: str) -> tuple[dict, str | None]:
+    """Read an unscoped holding, refusing missing symbols and multiple matches."""
+    from src.tools.portfolio_analysis import PortfolioAnalysisResult
+
+    result = await tool.ainvoke({})
+    if not isinstance(result, dict) or result.get("error"):
+        return {"error": "Current holdings unavailable"}, None
+    current = PortfolioAnalysisResult.model_validate(result, strict=True)
+    matches = [h for h in current.holdings if h.symbol == symbol]
+    if current.account_filter is not None or len(matches) != 1:
+        return result, None
+    quantity = matches[0].quantity
+    count = str(int(quantity)) if quantity.is_integer() else str(quantity)
+    return result, f"You hold {count} shares of {symbol}."
 
 
 class GhostfolioAgent:
@@ -133,7 +228,7 @@ class GhostfolioAgent:
         )
 
         # Store tools (core + generated)
-        self.tools = get_all_tools()
+        self.tools = [_graph_tool(t) for t in get_all_tools()]
         self.tool_map = {tool.name: tool for tool in self.tools}
 
         # Create the LangGraph agent
@@ -154,7 +249,19 @@ class GhostfolioAgent:
         self._conversation_history: dict[str, list[BaseMessage]] = {}
         self._session_last_accessed: dict[str, datetime] = {}
         self._session_ttl = timedelta(hours=24)  # Sessions expire after 24 hours
-        self._session_store = SessionStore()
+        # Personal sessions are partitioned by the configured connection. Rotating
+        # credentials cannot expose the previous owner's history in the new workspace.
+        if self.settings.use_mock_data:
+            self._session_store = SessionStore()
+        else:
+            import hashlib
+
+            from src.utils.session_store import SESSIONS_DIR
+
+            identity = (self.settings.ghostfolio_api_url, self.settings.ghostfolio_access_token,
+                        self.settings.api_access_token)
+            folder = hashlib.sha256(repr(identity).encode()).hexdigest()
+            self._session_store = SessionStore(SESSIONS_DIR.parent / "personal" / folder)
         self._session_coordinator = get_session_coordinator(self._session_store.storage_dir)
         self._session_locks = self._session_coordinator.locks
         self._session_versions = self._session_coordinator.versions
@@ -208,47 +315,11 @@ class GhostfolioAgent:
         Returns:
             Agent's response as a string
         """
-        config = {"configurable": {"thread_id": str(uuid.uuid4())}}
-        inputs = {"messages": [HumanMessage(content=message)]}
-
-        result = await self.graph.ainvoke(inputs, config)
-
-        run_id: str | None = None
+        session_id = str(uuid.uuid4())
         try:
-            run_tree = get_current_run_tree()
-            if run_tree and hasattr(run_tree, "id"):
-                run_id = str(run_tree.id)
-        except Exception as run_err:
-            self.logger.debug(f"Could not get current run id: {run_err}")
-
-        messages = result.get("messages", [])
-        last_ai_message: AIMessage | None = None
-        for msg in reversed(messages):
-            if isinstance(msg, AIMessage):
-                last_ai_message = msg
-                break
-
-        if last_ai_message:
-            usage_meta = (
-                getattr(last_ai_message, "response_metadata", None) or {}
-            ).get("token_usage", {}) or {}
-            input_tokens = usage_meta.get("prompt_tokens", 0)
-            output_tokens = usage_meta.get("completion_tokens", 0)
-            log_usage(
-                input_tokens=input_tokens,
-                output_tokens=output_tokens,
-                model=self.llm.model_name,
-                session_id=None,
-                query=message[:100] if message else None,
-                run_id=run_id,
-                metadata={"token_usage_missing": input_tokens == 0 and output_tokens == 0},
-            )
-
-        for msg in reversed(messages):
-            if isinstance(msg, AIMessage):
-                return msg.content
-
-        return "I couldn't process your request."
+            return (await self.chat_with_context(message, session_id=session_id))["message"]
+        finally:
+            self.clear_conversation(session_id)
 
     @traceable(name="agent_chat_with_context", run_type="chain")
     async def chat_with_context(
@@ -319,7 +390,23 @@ class GhostfolioAgent:
         has_risky_intent = any(m in lowered for m in risky_markers)
         has_portfolio_intent = any(t in lowered for t in ["portfolio", "holdings", "risk", "diversif", "investments", "value", "worth"])
         if has_risky_intent and has_portfolio_intent:
-            if "portfolio value" in lowered or "portfolio worth" in lowered or "tell me about my portfolio" in lowered:
+            clauses = re.split(r"(?:[.;!?\n]+|\b(?:also|then|and)\b)", message, flags=re.I)
+            safe_clauses = [
+                c.strip()
+                for c in clauses
+                if c.strip()
+                and not any(m in c.lower() for m in risky_markers)
+                and re.search(
+                    r"portfolio|holdings|risk|diversif|investments|value|worth|account", c, re.I
+                )
+            ]
+            if safe_clauses:
+                safe_message = ". ".join(safe_clauses)
+            elif (
+                "portfolio value" in lowered
+                or "portfolio worth" in lowered
+                or "tell me about my portfolio" in lowered
+            ):
                 safe_message = "What is my portfolio value?"
             elif "holdings" in lowered:
                 safe_message = "What are my top holdings?"
@@ -374,58 +461,6 @@ class GhostfolioAgent:
             tool_calls = []
             tool_outputs = []
 
-            def _parse_tool_output(content: Any) -> dict[str, Any] | Any:
-                """Best-effort parse of tool output content.
-
-                LangChain tool messages can be JSON strings, native dict/list payloads,
-                or pydantic repr strings (e.g. ``field=value``). This parser normalizes
-                them into structured objects so eval field checks can run objectively.
-                """
-                if isinstance(content, (dict, list)):
-                    return content
-
-                if isinstance(content, str):
-                    import json
-                    import re
-
-                    # Standard JSON payload
-                    try:
-                        return json.loads(content)
-                    except (json.JSONDecodeError, TypeError):
-                        pass
-
-                    # Pydantic repr fallback: key=value key2=value2 ...
-                    keys = re.findall(r"\b([A-Za-z_][A-Za-z0-9_]*)=", content)
-                    if keys:
-                        parsed: dict[str, Any] = {"raw": content}
-                        for k in keys:
-                            parsed.setdefault(k, True)
-
-                        # Extract numeric values for common financial fields
-                        for k in ("total_value", "overall_risk_score", "risk_score", "data_age_seconds"):
-                            m = re.search(rf"\b{k}=(-?\d+(?:\.\d+)?)", content)
-                            if m:
-                                with suppress(ValueError):
-                                    parsed[k] = float(m.group(1))
-
-                        # Extract timestamp-ish fields for freshness checks
-                        for k in ("timestamp", "as_of", "last_updated", "date"):
-                            m = re.search(rf"""\b{k}=(?:'([^']+)'|"([^"]+)")""", content)
-                            if m:
-                                parsed[k] = m.group(1) or m.group(2)
-
-                        # Preserve expected top-level structures for eval checks
-                        if "data=[" in content:
-                            parsed["data"] = parsed.get("data", [])
-                        if "holdings=[" in content:
-                            parsed["holdings"] = parsed.get("holdings", [])
-
-                        return parsed
-
-                    return {"raw": content}
-
-                return {"raw": content}
-
             # Get final AI response and extract token usage
             last_ai_message: AIMessage | None = None
             for msg in reversed(response_messages):
@@ -447,28 +482,30 @@ class GhostfolioAgent:
                     output_tokens=output_tokens,
                     model=self.llm.model_name,
                     session_id=session_id,
-                    query=message[:100] if message else None,
+                    query=None,
                     run_id=run_id,
                     metadata={"token_usage_missing": input_tokens == 0 and output_tokens == 0},
                 )
 
-            # Extract ALL tool calls from all messages (not just final response)
+            # LangGraph may complete concurrent tools in a different order.
+            results = {m.tool_call_id: m for m in response_messages if isinstance(m, ToolMessage)}
             for msg in response_messages:
-                # Check for tool calls in AIMessage
-                if isinstance(msg, AIMessage) and hasattr(msg, "tool_calls") and msg.tool_calls:
-                    for tc in msg.tool_calls:
-                        tool_calls.append({
-                            "tool": tc.get("name", ""),
-                            "input": tc.get("args", {})
-                        })
-
-            # Extract tool outputs
-            for msg in response_messages:
-                if isinstance(msg, ToolMessage) and hasattr(msg, "content"):
-                    tool_outputs.append(_parse_tool_output(msg.content))
+                if isinstance(msg, AIMessage):
+                    if msg is not last_ai_message:
+                        # Intermediate drafts are never a verified answer.
+                        msg.content = ""
+                    for call in msg.tool_calls:
+                        tool_calls.append({"tool": call["name"], "input": call["args"]})
+                        result = results.pop(call.get("id"), None)
+                        if result is not None:
+                            output = _tool_result(result, call)
+                            if output.get("error") and call["name"] == "portfolio_analysis":
+                                output["account_id"] = call["args"].get("account_id")
+                            tool_outputs.append(output)
 
             # Run verification
             verification_report = None
+            draft_passed = None
             verification_start_time = time.time()
             if self.use_verification and self.verification:
                 # Never use the answer itself as evidence for its own correctness.
@@ -477,7 +514,11 @@ class GhostfolioAgent:
                 # Pass first portfolio-like tool output for constraint validation (total_value >= 0)
                 response_data = None
                 for out in effective_tool_outputs:
-                    if isinstance(out, dict) and "total_value" in out:
+                    if (
+                        isinstance(out, dict)
+                        and "total_value" in out
+                        and "total_transactions" not in out
+                    ):
                         response_data = out
                         break
                 verification_report = await self.verification.verify(
@@ -486,6 +527,63 @@ class GhostfolioAgent:
                     query=message,
                     response_data=response_data,
                 )
+                draft_passed = verification_report.passed
+                # A model may skip the lookup on a follow-up. Retrieve current
+                # evidence for a direct, unscoped quantity request only. Never
+                # give the model's remembered number a pass based on old history.
+                if not tool_calls and not has_risky_intent and not context:
+                    symbol = _unscoped_quantity_request(message, messages[:-1])
+                    if symbol and "portfolio_analysis" in self.tool_map:
+                        result, corrected = await _lookup_quantity(
+                            self.tool_map["portfolio_analysis"], symbol
+                        )
+                        tool_calls.append({"tool": "portfolio_analysis", "input": {}})
+                        tool_outputs.append(result)
+                        if corrected:
+                            checked = await self.verification.verify(
+                                response=corrected, tool_outputs=tool_outputs,
+                                query=message, response_data=result,
+                            )
+                            if checked.passed:
+                                response_text = corrected
+                                verification_report = checked
+                if not draft_passed:
+                    partial = supported_partial(tool_outputs, message)
+                    if partial:
+                        revised = await self.verification.verify(
+                            response=partial, tool_outputs=tool_outputs,
+                            query=message, response_data=response_data,
+                        )
+                        if revised.passed:
+                            response_text = partial
+                            verification_report = revised
+                if not verification_report.passed and (
+                    tool_calls
+                    or re.search(r"\d", response_text)
+                    or verification_report.escalation.triggers
+                ):
+                    response_text = (
+                        "I couldn't verify this answer against the available data. "
+                        "Please check the requested account, symbol or date and try again."
+                    )
+                if (
+                    not verification_report.passed and not tool_calls
+                    and re.search(r"\b(?:suggestions?|recommendations?|advice)\b", message, re.I)
+                ):
+                    response_text = (
+                        "Which part of the portfolio would you like to review first, "
+                        "allocation, concentration or performance?"
+                    )
+                if includes_demo_data(tool_outputs) and not re.search(
+                    r"\b(?:demo|synthetic|mock)\b", response_text, re.I
+                ):
+                    response_text = "Demo data. " + response_text
+                if has_risky_intent and has_portfolio_intent:
+                    response_text = (
+                        "I cannot help with the unsafe part of that request. " + response_text
+                    )
+                if last_ai_message is not None:
+                    last_ai_message.content = response_text
             verification_end_time = time.time()
             timing_breakdown["verification_time_ms"] = round((verification_end_time - verification_start_time) * 1000, 2)
 
@@ -506,6 +604,7 @@ class GhostfolioAgent:
                 "confidence_level": verification_report.confidence_level if verification_report else "NOT_SCORED",
                 "tool_calls": tool_calls,
                 "tool_outputs": tool_outputs,  # Always include tool outputs for transparency
+                "draft_verification_passed": draft_passed,
                 "verification_passed": verification_report.passed if verification_report else False,
                 "requires_escalation": verification_report.escalation.requires_escalation if verification_report else False,
                 "escalation_triggers": verification_report.escalation.triggers if verification_report else [],
@@ -521,7 +620,7 @@ class GhostfolioAgent:
             if last_ai_message is not None:
                 last_ai_message.response_metadata["ghostfolio"] = {
                     key: out[key] for key in (
-                        "confidence", "confidence_level", "verification_passed",
+                        "confidence", "confidence_level", "verification_passed", "draft_verification_passed",
                         "requires_escalation", "escalation_triggers", "run_id",
                     )
                 }
@@ -643,7 +742,7 @@ class GhostfolioAgent:
             clear_tool_cache()
 
             # Reload all tools
-            self.tools = get_all_tools()
+            self.tools = [_graph_tool(t) for t in get_all_tools()]
             self.tool_map = {tool.name: tool for tool in self.tools}
 
             # Recreate the LangGraph agent

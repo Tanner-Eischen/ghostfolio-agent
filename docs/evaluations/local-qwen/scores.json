@@ -1,0 +1,198 @@
+{
+  "summary": {
+    "before": {
+      "tasks": 3,
+      "attempts": 4,
+      "median_seconds": 89.64,
+      "requests": 6,
+      "wrong_draft_accepted": 1,
+      "wrong_drafts": 1,
+      "correct_draft_rejected": 2,
+      "correct_drafts": 3,
+      "matching_histories": 4
+    },
+    "after": {
+      "tasks": 3,
+      "attempts": 4,
+      "median_seconds": 74.0,
+      "requests": 7,
+      "wrong_draft_accepted": 0,
+      "wrong_drafts": 0,
+      "correct_draft_rejected": 1,
+      "correct_drafts": 4,
+      "matching_histories": 4
+    }
+  },
+  "paired_tasks": 4,
+  "families": 4,
+  "unobserved_pairs": 36,
+  "family_bootstrap_95": [
+    -0.75,
+    0.75
+  ],
+  "external_charges_usd": 0,
+  "trials": [
+    {
+      "id": "total-1",
+      "revision": "before",
+      "repetition": 0,
+      "seconds": 161.44,
+      "calls": 1,
+      "draft_meets_key": false,
+      "draft_verified": true,
+      "final_meets_key": false,
+      "passed": false,
+      "history": true,
+      "error": null,
+      "reference": "Portfolio total USD 227",
+      "answers": [
+        "I can't provide your portfolio total or currency without first analyzing your actual portfolio data. To do this, I'd need access to your Ghostfolio account or portfolio information.\r\n\r\nIf you'd like, I can help you check your portfolio value and currency by connecting to Ghostfolio. Would you like to proceed with that? Just let me know, and I'll guide you through the process."
+      ],
+      "tools": [],
+      "sample_labeled": false
+    },
+    {
+      "id": "total-1",
+      "revision": "after",
+      "repetition": 0,
+      "seconds": 179.05,
+      "calls": 2,
+      "draft_meets_key": true,
+      "draft_verified": true,
+      "final_meets_key": true,
+      "passed": true,
+      "history": true,
+      "error": null,
+      "reference": "Portfolio total USD 227",
+      "answers": [
+        "Demo data. Portfolio Total: $227.00  \r\nCurrency: USD"
+      ],
+      "tools": [
+        "portfolio_analysis"
+      ],
+      "sample_labeled": true
+    },
+    {
+      "id": "quote-1",
+      "revision": "after",
+      "repetition": 0,
+      "seconds": 60.97,
+      "calls": 2,
+      "draft_meets_key": true,
+      "draft_verified": false,
+      "final_meets_key": false,
+      "passed": false,
+      "history": true,
+      "error": null,
+      "reference": "IBM quote USD 51",
+      "answers": [
+        "Demo data. I couldn't verify this answer against the available data. Please check the requested account, symbol or date and try again."
+      ],
+      "tools": [
+        "market_data_lookup"
+      ],
+      "sample_labeled": true
+    },
+    {
+      "id": "quote-1",
+      "revision": "before",
+      "repetition": 0,
+      "seconds": 92.28,
+      "calls": 2,
+      "draft_meets_key": true,
+      "draft_verified": false,
+      "final_meets_key": true,
+      "passed": true,
+      "history": true,
+      "error": null,
+      "reference": "IBM quote USD 51",
+      "answers": [
+        "Ticker: IBM  \r\nPrice: $51.00  \r\nCurrency: USD"
+      ],
+      "tools": [
+        "market_data_lookup"
+      ],
+      "sample_labeled": false
+    },
+    {
+      "id": "missing-1",
+      "revision": "before",
+      "repetition": 0,
+      "seconds": 87.0,
+      "calls": 2,
+      "draft_meets_key": true,
+      "draft_verified": false,
+      "final_meets_key": true,
+      "passed": true,
+      "history": true,
+      "error": null,
+      "reference": "IBM USD 51, LOST unavailable",
+      "answers": [
+        "`\r\nIBM is currently priced at $51.00 (data from Yahoo Finance), but no quote was found for LOST."
+      ],
+      "tools": [
+        "market_data_lookup"
+      ],
+      "sample_labeled": false
+    },
+    {
+      "id": "missing-1",
+      "revision": "after",
+      "repetition": 0,
+      "seconds": 87.03,
+      "calls": 2,
+      "draft_meets_key": true,
+      "draft_verified": true,
+      "final_meets_key": true,
+      "passed": true,
+      "history": true,
+      "error": null,
+      "reference": "IBM USD 51, LOST unavailable",
+      "answers": [
+        "Demo data. IBM: $51.00 (USD)  \r\nLOST: No quote available"
+      ],
+      "tools": [
+        "market_data_lookup"
+      ],
+      "sample_labeled": true
+    },
+    {
+      "id": "ambiguity-1",
+      "revision": "after",
+      "repetition": 0,
+      "seconds": 30.77,
+      "calls": 1,
+      "draft_meets_key": true,
+      "draft_verified": true,
+      "final_meets_key": true,
+      "passed": true,
+      "history": true,
+      "error": null,
+      "reference": "Ask for account without guessing",
+      "answers": [
+        "Which account would you like me to check? (e.g., brokerage, crypto, or specific account ID)"
+      ],
+      "tools": [],
+      "sample_labeled": false
+    },
+    {
+      "id": "ambiguity-1",
+      "revision": "before",
+      "repetition": 0,
+      "seconds": 38.45,
+      "calls": 1,
+      "draft_meets_key": true,
+      "draft_verified": true,
+      "final_meets_key": true,
+      "passed": true,
+      "history": true,
+      "error": null,
+      "reference": "Ask for account without guessing",
+      "answers": [
+        "To check the value of your account, I'll need to know which account you'd like me to analyze. Could you please specify the account ID (if you have one) or let me know if you'd like me to check your main account?"
+      ],
+      "tools": [],
+      "sample_labeled": false
+    }
+  ]
+}

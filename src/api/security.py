@@ -15,6 +15,11 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from src.utils.config import get_settings
 
 
+PUBLIC_READS = frozenset({
+    "/health", "/demo/balance", "/demo/quote", "/demo/swapped", "/demo/invented",
+})
+
+
 class OwnerAccessMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -28,7 +33,7 @@ class OwnerAccessMiddleware:
         path = scope["path"]
         headers = dict(scope.get("headers", []))
         preflight = scope["method"] == "OPTIONS" and b"access-control-request-method" in headers
-        if (path == "/health" and scope["method"] in {"GET", "HEAD"}) or preflight:
+        if (path in PUBLIC_READS and scope["method"] in {"GET", "HEAD"}) or preflight:
             await self.app(scope, receive, send)
             return
         settings = get_settings()
@@ -45,9 +50,18 @@ class OwnerAccessMiddleware:
             )(scope, receive, send)
             return
 
+        # Only owner authentication and a read-only connection test precede personal setup.
+        if not settings.use_mock_data and not settings.model_ready and path not in {
+            "/auth/session", "/setup", "/ghostfolio/check", "/docs", "/openapi.json", "/redoc"
+        }:
+            await JSONResponse(
+                {"detail": "Configure the server model key to use personal data."}, status_code=403
+            )(scope, receive, send)
+            return
+
         now = time.monotonic()
         expensive = scope["method"] == "POST" and (
-            path in {"/chat", "/evals/run", "/repo/connect"}
+            path in {"/chat", "/ghostfolio/check", "/evals/run", "/repo/connect"}
             or path.endswith(("/execute", "/generate-tool"))
         )
         buckets = [(self.requests, settings.rate_limit_per_minute)]

@@ -1,0 +1,63 @@
+.start {
+  --mint: #7ce6c2;
+  --line: #2a4349;
+  --muted: #aec3c7;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  width: min(1050px, 92%);
+  margin-inline: auto;
+  color: #f2faf8;
+  padding: 0 0 3rem;
+  font-variant-numeric: tabular-nums;
+}
+.start :where(header, footer, .brand, .claim-list button) {display:flex; align-items:center; gap:.75rem}
+.start header,.start footer {justify-content:space-between; flex-wrap:wrap; padding:1.4rem 0}
+.start header {border-bottom:1px solid var(--line)}
+.start .brand {font-size:1.05rem;font-weight:680;letter-spacing:-.025em}
+.start .owner {border:1px solid #51706e;padding:.65rem 1rem;border-radius:9px;font-size:.9rem;color:var(--mint);font-weight:600}
+.start button:hover {background:#1e393d}
+.start button:focus-visible,.start a:focus-visible {outline:3px solid #facc76;outline-offset:4px}
+.start .intro {padding:clamp(2rem,6vh,4.5rem) 0 2.2rem}
+.start h1 {font-size:clamp(2.3rem,5vw,3.85rem);line-height:1.09;letter-spacing:-.055em;font-weight:650;margin:.65rem 0 1rem}
+.start p,.start footer {color:var(--muted);line-height:1.55}
+.start .intro p {max-width:640px;font-size:1.09rem}
+.start p.eyebrow {font-size:.74rem;letter-spacing:.13em;color:var(--mint);font-weight:700;text-transform:uppercase}
+.start .demo-grid {display:grid;grid-template-columns:1fr 1fr;gap:1.25rem}
+.start section {border:1px solid var(--line);border-radius:20px;padding:clamp(1.25rem,3vw,2.2rem);background:#15292d;min-width:0}
+.start h2 {font-size:1.12rem;font-weight:650;letter-spacing:-.02em;margin-bottom:1.1rem}
+.start .ledger>strong {font-size:clamp(2.3rem,4vw,3.35rem);letter-spacing:-.04em;font-weight:600}
+.start .ledger>strong span {font-size:1rem;letter-spacing:0;color:var(--muted)}
+.weights {background:#87aff4;height:12px;border-radius:20px;overflow:hidden;margin:1rem 0 1.6rem}
+.weights i {display:block;width:30%;height:100%;background:var(--mint);border-right:3px solid #15292d}
+.start table {width:100%;text-align:right;margin-bottom:1.4rem;font-size:.94rem}
+.start th,.start td {padding:.85rem 0;border-bottom:1px solid var(--line)}
+.start th:first-child {text-align:left}
+.start thead th {font-weight:500;color:var(--muted);font-size:.8rem}
+.start th b,.claim-list i {display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:9px;background:var(--mint)}
+.start tr:last-child th b {background:#87aff4}
+.start .ledger p,.start footer,.start .decision p {font-size:.89rem}
+.start a,.start .decision button {text-decoration:underline;text-underline-offset:4px;color:var(--mint)}
+.claim-list {display:grid;gap:.5rem}
+.claim-list button {font-size:.96rem;width:100%;border:1px solid #39545b;border-radius:10px;padding:.8rem 1rem;text-align:left;background:#102226}
+.claim-list button[aria-pressed=true] {border-color:var(--mint);background:#1a3937}
+.claim-list i {width:14px;height:14px;background:transparent;border:1.5px solid #829b9f;margin:0;flex-shrink:0}
+.claim-list button[aria-pressed=true] i {border-color:var(--mint);background:var(--mint);box-shadow:inset 0 0 0 3px #1a3937}
+.claim-list strong {margin-left:auto}
+.start .decision {min-height:5.6rem;margin-top:1.15rem;color:var(--mint)}
+.start .decision.reject {color:#ffd091}
+.start .decision p {margin-top:.3rem;color:#dae7e8}
+.start.private section {max-width:630px;margin:4rem auto;overflow-wrap:anywhere}
+.start.private h1 {font-size:2rem}
+.start.private section p {margin-block:1.25rem}
+@media (max-width:760px) {
+  .start .demo-grid {grid-template-columns:1fr;gap:1rem}
+  .start header {padding:1rem 0}
+  .start .brand {font-size:.94rem;gap:.45rem}
+  .start .owner {padding:.6rem;font-size:.83rem}
+  .start .intro {padding:1.6rem 0 1.25rem}
+  .start .intro p:not(.eyebrow) {font-size:1rem}
+  .start .weights {margin:.65rem 0}
+  .start .ledger h2 {margin-bottom:.4rem}
+  .start th,.start td {padding:.6rem 0}
+  .start table {margin-bottom:.75rem;font-size:.86rem}
+  .start .claim-list button {padding:.85rem .7rem;font-size:.9rem}
+}

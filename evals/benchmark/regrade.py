@@ -44,11 +44,14 @@ def regrade_report(original_path: Path, dataset_path: Path) -> dict:
             raise ValueError("Regrading requires matching scenario identities and fixture assignments")
         if len(trial["turns"]) > len(scenario.turns):
             raise ValueError("Recorded conversation exceeds the revised scenario")
+        prior_calls = []
         for recorded, expected in zip(trial["turns"], scenario.turns, strict=False):
             if recorded["message"] != expected.message:
                 raise ValueError("Regrading cannot change the user messages sent to the model")
             try:
-                checks = grade_turn(TrialReply.model_validate(recorded["reply"]), expected.reference)
+                reply = TrialReply.model_validate(recorded["reply"])
+                checks = grade_turn(reply, expected.reference, prior_calls=prior_calls)
+                prior_calls.extend(reply.tool_calls)
                 recorded["checks"] = [check.model_dump(mode="json") for check in checks]
                 recorded["passed"] = bool(checks) and all(check.passed for check in checks if check.gating)
             except ValidationError:

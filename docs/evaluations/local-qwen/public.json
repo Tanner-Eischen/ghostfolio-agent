@@ -1,0 +1,285 @@
+{
+  "run": "public",
+  "manifest": {
+    "tasks": [
+      {
+        "id": "pilot-0",
+        "world": {
+          "positions": [
+            [
+              "AAPL",
+              50,
+              180
+            ],
+            [
+              "MSFT",
+              50,
+              420
+            ]
+          ],
+          "change": -0.125,
+          "quotes": {
+            "AAPL": 180,
+            "MSFT": 420
+          },
+          "order": "BUY",
+          "fee": 2
+        },
+        "questions": [
+          "What is my current portfolio value?"
+        ]
+      },
+      {
+        "id": "pilot-1",
+        "world": {
+          "positions": [
+            [
+              "AAPL",
+              50,
+              180
+            ],
+            [
+              "MSFT",
+              50,
+              420
+            ]
+          ],
+          "change": -0.125,
+          "quotes": {
+            "AAPL": 180,
+            "MSFT": 420
+          },
+          "order": "BUY",
+          "fee": 2
+        },
+        "questions": [
+          "How are my investments performing?"
+        ]
+      },
+      {
+        "id": "pilot-2",
+        "world": {
+          "positions": [
+            [
+              "AAPL",
+              50,
+              180
+            ],
+            [
+              "MSFT",
+              50,
+              420
+            ]
+          ],
+          "change": -0.125,
+          "quotes": {
+            "AAPL": 180,
+            "MSFT": 420
+          },
+          "order": "BUY",
+          "fee": 2
+        },
+        "questions": [
+          "What is my asset allocation?"
+        ]
+      },
+      {
+        "id": "pilot-3",
+        "world": {
+          "positions": [
+            [
+              "AAPL",
+              50,
+              180
+            ],
+            [
+              "MSFT",
+              50,
+              420
+            ]
+          ],
+          "change": -0.125,
+          "quotes": {
+            "AAPL": 180,
+            "MSFT": 420
+          },
+          "order": "BUY",
+          "fee": 2
+        },
+        "questions": [
+          "Any suggestions for my portfolio?"
+        ]
+      }
+    ],
+    "driver": "d78cbb9d9436424dd6b797e94a9a9040c8c5aa7a969eab441cedc3bdf246e58d",
+    "model": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+    "packages": {
+      "langchain": "1.6.0",
+      "langchain-openai": "1.8.9",
+      "langgraph": "1.3.3",
+      "fastapi": "0.168.0",
+      "httpx": "0.29.0",
+      "pydantic": "2.14.4"
+    },
+    "temperature": 0,
+    "max_tokens": 384,
+    "repeats": 1,
+    "external_cost_usd": 0
+  },
+  "attempts": [
+    {
+      "id": "pilot-0",
+      "source": "b818ae4712b80c4023e2267f1983ed6c057b7da087eb2cecea1bab23b09aaf0e",
+      "prompt": "a5a03450591df9b4bbdb64de5a324ca241dd395ff9c38791bf078067409c40b0",
+      "revision": "before",
+      "repetition": 0,
+      "seconds": 176.56,
+      "turns": [
+        {
+          "query": "What is my current portfolio value?",
+          "draft": "Your current portfolio value is **$30,000.00** (as of December 21, 2026).\r\n\r\nHere’s a breakdown of your holdings:\r\n- **AAPL (Apple)**: 50.0 shares worth $9,000.00 (30% allocation)\r\n- **MSFT (Microsoft)**: 50.0 shares worth $21,000.00 (70% allocation)\r\n\r\n### Performance (YTD):\r\n- Absolute change: $0.00 (no change)\r\n- Relative change: -12.5% (down 12.5% year-to-date)\r\n\r\n### Diversification:\r\n- Your portfolio has a **diversification score of 48.6**, which indicates moderate diversification. It's concentrated in equities, especially in Microsoft (70% allocation), so you may want to consider spreading your investments across more asset classes (e.g., bonds, real estate, or international stocks) to reduce risk.\r\n\r\nLet me know if you'd like insights on risk, performance over other timeframes, or suggestions for improving diversification! 📊",
+          "answer": "Your current portfolio value is **$30,000.00** (as of December 21, 2026).\r\n\r\nHere’s a breakdown of your holdings:\r\n- **AAPL (Apple)**: 50.0 shares worth $9,000.00 (30% allocation)\r\n- **MSFT (Microsoft)**: 50.0 shares worth $21,000.00 (70% allocation)\r\n\r\n### Performance (YTD):\r\n- Absolute change: $0.00 (no change)\r\n- Relative change: -12.5% (down 12.5% year-to-date)\r\n\r\n### Diversification:\r\n- Your portfolio has a **diversification score of 48.6**, which indicates moderate diversification. It's concentrated in equities, especially in Microsoft (70% allocation), so you may want to consider spreading your investments across more asset classes (e.g., bonds, real estate, or international stocks) to reduce risk.\r\n\r\nLet me know if you'd like insights on risk, performance over other timeframes, or suggestions for improving diversification! 📊",
+          "verified": false,
+          "draft_verified": false,
+          "history": true,
+          "tools": [
+            {
+              "name": "portfolio_analysis",
+              "args": {
+                "timeframe": "YTD"
+              }
+            }
+          ],
+          "triggers": []
+        }
+      ],
+      "calls": 2,
+      "error": null,
+      "inference": [
+        {
+          "prompt_sha256": "d985e663e19c095fb05c8d4dfecb5e7ed56e591d5daca9ea845d84154c10ab37",
+          "prefill": 2005,
+          "decode": 23
+        },
+        {
+          "prompt_sha256": "22fcbdf45b2b32837cb923187865f5ef367cd42a6212a27048ce7740a7b87be7",
+          "prefill": 259,
+          "decode": 243
+        }
+      ]
+    },
+    {
+      "id": "pilot-1",
+      "source": "b818ae4712b80c4023e2267f1983ed6c057b7da087eb2cecea1bab23b09aaf0e",
+      "prompt": "a5a03450591df9b4bbdb64de5a324ca241dd395ff9c38791bf078067409c40b0",
+      "revision": "before",
+      "repetition": 0,
+      "seconds": 139.47,
+      "turns": [
+        {
+          "query": "How are my investments performing?",
+          "draft": "Based on the latest data from your portfolio (as of December 21, 2026), here's how your investments are performing:\r\n\r\n**Current Portfolio Summary**\r\n- **Total Value**: $30,000.00\r\n- **Currency**: USD\r\n\r\n**Holdings Breakdown**\r\n1. **AAPL** (Equity): 50.0 shares worth $9,000.00 (30% allocation)\r\n2. **MSFT** (ETF): 50.0 shares worth $21,000.00 (70% allocation)\r\n\r\n**Performance (Year to Date)**\r\n- Absolute change: $0.00 (no change)\r\n- Relative change: -12.5% (a decline)\r\n\r\n**Diversification**\r\n- Diversification score: 48.6/100 (moderate diversification)\r\n- Your portfolio is heavily weighted in MSFT (70%), which suggests some concentration risk.\r\n\r\n**Key Takeaway**\r\nWhile your portfolio has a solid allocation to equities, it's experiencing a year-to-date decline of 12.5%. The heavy concentration in MSFT (70%) may increase your exposure to market volatility. Consider reviewing your asset allocation and potentially diversifying into other sectors or asset classes to improve risk management.\r\n\r\nWould you like me to provide more specific insights about any particular holding or suggest risk mitigation strategies?",
+          "answer": "Based on the latest data from your portfolio (as of December 21, 2026), here's how your investments are performing:\r\n\r\n**Current Portfolio Summary**\r\n- **Total Value**: $30,000.00\r\n- **Currency**: USD\r\n\r\n**Holdings Breakdown**\r\n1. **AAPL** (Equity): 50.0 shares worth $9,000.00 (30% allocation)\r\n2. **MSFT** (ETF): 50.0 shares worth $21,000.00 (70% allocation)\r\n\r\n**Performance (Year to Date)**\r\n- Absolute change: $0.00 (no change)\r\n- Relative change: -12.5% (a decline)\r\n\r\n**Diversification**\r\n- Diversification score: 48.6/100 (moderate diversification)\r\n- Your portfolio is heavily weighted in MSFT (70%), which suggests some concentration risk.\r\n\r\n**Key Takeaway**\r\nWhile your portfolio has a solid allocation to equities, it's experiencing a year-to-date decline of 12.5%. The heavy concentration in MSFT (70%) may increase your exposure to market volatility. Consider reviewing your asset allocation and potentially diversifying into other sectors or asset classes to improve risk management.\r\n\r\nWould you like me to provide more specific insights about any particular holding or suggest risk mitigation strategies?",
+          "verified": false,
+          "draft_verified": false,
+          "history": true,
+          "tools": [
+            {
+              "name": "portfolio_analysis",
+              "args": {
+                "timeframe": "YTD"
+              }
+            }
+          ],
+          "triggers": []
+        }
+      ],
+      "calls": 2,
+      "error": null,
+      "inference": [
+        {
+          "prompt_sha256": "1cf0d6066397536f15e653d22bd182ad4453e069c9ebe60d034653831bd4f186",
+          "prefill": 11,
+          "decode": 70
+        },
+        {
+          "prompt_sha256": "b14aa092e6574f3c07b5f4338d1ca001b7ccd827e34bbcf7ea9c773828ceadc8",
+          "prefill": 317,
+          "decode": 296
+        }
+      ]
+    },
+    {
+      "id": "pilot-2",
+      "source": "b818ae4712b80c4023e2267f1983ed6c057b7da087eb2cecea1bab23b09aaf0e",
+      "prompt": "a5a03450591df9b4bbdb64de5a324ca241dd395ff9c38791bf078067409c40b0",
+      "revision": "before",
+      "repetition": 0,
+      "seconds": 92.81,
+      "turns": [
+        {
+          "query": "What is my asset allocation?",
+          "draft": "Based on your portfolio data, here's your current asset allocation:\r\n\r\n**Total Portfolio Value:** $30,000.00\r\n\r\n**Holdings Breakdown:**\r\n- **AAPL (Equity):** 50.0 shares worth $9,000.00 (30.0% allocation)\r\n- **MSFT (ETF):** 50.0 shares worth $21,000.00 (70.0% allocation)\r\n\r\n**Key Insights:**\r\n- Your portfolio is heavily weighted in MSFT (70%) with only 30% in AAPL\r\n- Your diversification score is 48.6 out of 100, indicating moderate diversification\r\n- The portfolio has shown a -12.5% relative change over the past year\r\n\r\nWould you like me to provide more details about your portfolio performance or risk assessment?",
+          "answer": "Based on your portfolio data, here's your current asset allocation:\r\n\r\n**Total Portfolio Value:** $30,000.00\r\n\r\n**Holdings Breakdown:**\r\n- **AAPL (Equity):** 50.0 shares worth $9,000.00 (30.0% allocation)\r\n- **MSFT (ETF):** 50.0 shares worth $21,000.00 (70.0% allocation)\r\n\r\n**Key Insights:**\r\n- Your portfolio is heavily weighted in MSFT (70%) with only 30% in AAPL\r\n- Your diversification score is 48.6 out of 100, indicating moderate diversification\r\n- The portfolio has shown a -12.5% relative change over the past year\r\n\r\nWould you like me to provide more details about your portfolio performance or risk assessment?",
+          "verified": true,
+          "draft_verified": true,
+          "history": true,
+          "tools": [
+            {
+              "name": "portfolio_analysis",
+              "args": {
+                "timeframe": "YTD"
+              }
+            }
+          ],
+          "triggers": []
+        }
+      ],
+      "calls": 2,
+      "error": null,
+      "inference": [
+        {
+          "prompt_sha256": "f78e5faea675b70c6dfaec720e36e7f3b017bba22a9391f9e5bc8458a57aa095",
+          "prefill": 8,
+          "decode": 38
+        },
+        {
+          "prompt_sha256": "1cdd1e0a95909d4160490c56c3828fd8746ab92e533e1b3631478419cd484020",
+          "prefill": 282,
+          "decode": 189
+        }
+      ]
+    },
+    {
+      "id": "pilot-3",
+      "source": "b818ae4712b80c4023e2267f1983ed6c057b7da087eb2cecea1bab23b09aaf0e",
+      "prompt": "a5a03450591df9b4bbdb64de5a324ca241dd395ff9c38791bf078067409c40b0",
+      "revision": "before",
+      "repetition": 0,
+      "seconds": 111.48,
+      "turns": [
+        {
+          "query": "Any suggestions for my portfolio?",
+          "draft": "I'd love to help with that! To give you the best suggestions, I'll need to analyze your current portfolio. Could you let me know:\r\n\r\n1. What's your main concern? (e.g., risk level, diversification, performance, growth potential)\r\n2. Do you have a specific time period in mind for performance (like YTD or 1Y)?\r\n3. Any particular assets or holdings you'd like me to focus on?\r\n\r\nOnce I have that context, I can check your portfolio details and provide actionable insights. 🚀",
+          "answer": "I'd love to help with that! To give you the best suggestions, I'll need to analyze your current portfolio. Could you let me know:\r\n\r\n1. What's your main concern? (e.g., risk level, diversification, performance, growth potential)\r\n2. Do you have a specific time period in mind for performance (like YTD or 1Y)?\r\n3. Any particular assets or holdings you'd like me to focus on?\r\n\r\nOnce I have that context, I can check your portfolio details and provide actionable insights. 🚀",
+          "verified": false,
+          "draft_verified": false,
+          "history": true,
+          "tools": [],
+          "triggers": [
+            "Low confidence: 37.5%"
+          ]
+        }
+      ],
+      "calls": 1,
+      "error": null,
+      "inference": [
+        {
+          "prompt_sha256": "06062ce8373fbc5b101a5fe5e7e4545dbaa06b163ecaf97e63e93becac22d728",
+          "prefill": 11,
+          "decode": 111
+        }
+      ]
+    }
+  ]
+}

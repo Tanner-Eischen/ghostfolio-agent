@@ -2,7 +2,7 @@ import { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppMode } from '../contexts/app-mode';
 import { verificationApi, evalsApi } from '../api/client';
-import type { VerificationConfig, EvalCase, EvalResult, EvalSummary, EvalCriterionResult, ToolCallDetail } from '../api/client';
+import type { VerificationConfig, EvalCase, EvalResult, EvalResults, EvalSummary, EvalCriterionResult, ToolCallDetail } from '../api/client';
 
 // Configurable constants
 const SAVED_INDICATOR_DURATION_MS = 2000;
@@ -432,15 +432,19 @@ export function VerificationEvals() {
   const [saveError, setSaveError] = useState<string | null>(null);
 
   // Evaluations state
-  const [cases, setCases] = useState<EvalCase[]>([]);
-  const [results, setResults] = useState<EvalResult[]>([]);
-  const [summary, setSummary] = useState<EvalSummary>(emptySummary);
+  const [legacyCases, setCases] = useState<EvalCase[]>([]);
+  const [report, setReport] = useState<EvalResults>({ summary: emptySummary, results: [] });
+  const { results, summary } = report;
+  const hasRun = results.length > 0;
+  const isApplication = report.suite === 'application-v1';
+  const cases = useMemo(() => isApplication ? results.map(r => ({
+    id: r.case_id, name: r.case_id, description: r.input || '', category: r.category,
+  })) : legacyCases, [isApplication, legacyCases, results]);
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [hasRun, setHasRun] = useState(false);
 
   // Refs for cleanup and mounted state tracking
   const mountedRef = useRef(true);
@@ -489,13 +493,7 @@ export function VerificationEvals() {
         ]);
         if (mountedRef.current) {
           setCases(casesData);
-          if (resultsData.results.length > 0) {
-            setResults(resultsData.results);
-            setSummary(resultsData.summary);
-            setHasRun(true);
-          } else {
-            setHasRun(false);
-          }
+          setReport(resultsData);
         }
       } catch (error) {
         if (mountedRef.current) {
@@ -554,21 +552,17 @@ export function VerificationEvals() {
     // If invalid, silently ignore - keeps current value
   };
 
-  const handleRunAll = async () => {
+  const showRun = async (runId?: string) => {
     setRunning(true);
     setRunError(null);
 
     try {
-      // Pass current verification config to eval run
-      await evalsApi.runAll(config);
-
-      // The endpoint completes the run before responding.
+      const completedId = runId || (await evalsApi.runAll(config)).run_id;
       if (!mountedRef.current) return;
-      const resultsData = await evalsApi.getResults();
+      const data = await evalsApi.getResults(completedId);
       if (mountedRef.current) {
-        setResults(resultsData.results);
-        setSummary(resultsData.summary);
-        setHasRun(true);
+        setReport(data);
+        setSelectedCategory('All');
       }
     } catch (error) {
       if (mountedRef.current) {
@@ -649,12 +643,12 @@ export function VerificationEvals() {
               {saveError ? 'Error' : saved ? 'Saved!' : saving ? 'Saving...' : 'Save Config'}
             </button>
             <button
-              onClick={handleRunAll}
+              onClick={() => showRun()}
               disabled={running}
               className="flex items-center gap-2 px-4 py-2 text-sm font-medium bg-primary text-background-dark rounded-lg hover:bg-primary-hover transition-colors disabled:opacity-50"
             >
               <span className="material-symbols-outlined text-lg">{running ? 'hourglass_empty' : 'play_arrow'}</span>
-              {running ? 'Running...' : 'Run All Tests'}
+              {running ? 'Running...' : 'Run free checks'}
             </button>
           </div>
         </div>
@@ -817,11 +811,54 @@ export function VerificationEvals() {
 
           {/* Right Column: Evaluation Results */}
           <div className="lg:col-span-2 space-y-6">
+            {report.run_id && (
+              <section className="bg-surface-dark border border-surface-border rounded-xl p-4 space-y-3">
+                <label className="block text-sm text-white">
+                  Evaluation run
+                  <select className="block mt-2 max-w-full rounded border border-surface-border bg-surface-dark p-2"
+                    value={report.run_id} onChange={e => showRun(e.target.value)} disabled={running || loading}>
+                    {report.runs?.map(run => (
+                      <option key={run.run_id} value={run.run_id}>
+                        {new Date(run.timestamp).toLocaleString()} · {run.suite} · {run.model} · {run.run_id.slice(0, 8)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <p className="text-xs text-text-dim break-words">
+                  {report.suite} · {report.config_used?.model} · Revision {report.config_used?.git_commit?.slice(0, 8) || 'unknown'}
+                  {report.config_used?.source_sha256 && ' · Source ' + report.config_used.source_sha256.slice(0, 10)}
+                  {report.config_used?.prompt_sha256 && ' · Prompt ' + report.config_used.prompt_sha256.slice(0, 10)}
+                </p>
+                {report.config_used?.model === 'scripted' && (
+                  <p className="text-sm text-amber-200">Scripted replies on synthetic data. Model accuracy is unmeasured.</p>
+                )}
+                {isApplication && (
+                  <dl className="grid gap-3 grid-cols-2 sm:grid-cols-3">
+                    {Object.entries({
+                      tasks: 'Tasks completed', routing: 'Correct tool calls', tool_data: 'Correct tool data',
+                      visible_answers: 'Correct visible answers', appropriate_abstention: 'Appropriate abstentions',
+                      challenges: 'Incorrect replies blocked', false_accepts: 'False accepts', false_rejections: 'False rejections',
+                      errors: 'Execution errors',
+                    }).map(([key, label]) => {
+                      const metric = report.metrics?.[key];
+                      const value = typeof metric === 'number' ? metric :
+                        metric?.total ? metric.count + ' / ' + metric.total : 'Not measured';
+                      return (
+                        <div key={key}>
+                          <dt className="text-xs text-text-dim">{label}</dt>
+                          <dd className="text-white font-medium">{value}</dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
+                )}
+              </section>
+            )}
             {/* KPI Cards */}
             <div className="grid grid-cols-4 gap-3">
               <div className="bg-surface-dark border border-surface-border rounded-xl p-4">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-text-dim text-xs">Pass Rate</span>
+                  <span className="text-text-dim text-xs">{isApplication ? 'Task pass rate' : 'Pass Rate'}</span>
                   <span className="material-symbols-outlined text-emerald-400 text-lg">check_circle</span>
                 </div>
                 <div className="text-2xl font-bold text-white">
@@ -841,7 +878,7 @@ export function VerificationEvals() {
                   {hasRun ? `${summary.avg_latency_ms}ms` : '-'}
                 </div>
                 <div className="text-[10px] text-text-dim">
-                  {hasRun ? 'Per query' : 'Run evals to measure'}
+                  {hasRun ? (isApplication ? 'Per task' : 'Per query') : 'Run evals to measure'}
                 </div>
               </div>
 
@@ -860,11 +897,11 @@ export function VerificationEvals() {
 
               <div className="bg-surface-dark border border-surface-border rounded-xl p-4">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-text-dim text-xs">Total Cases</span>
+                  <span className="text-text-dim text-xs">{isApplication ? 'All trials' : 'Total Cases'}</span>
                   <span className="material-symbols-outlined text-primary text-lg">assessment</span>
                 </div>
                 <div className="text-2xl font-bold text-white">{cases.length}</div>
-                <div className="text-[10px] text-text-dim">Available test cases</div>
+                <div className="text-[10px] text-text-dim">{isApplication ? 'Includes challenges' : 'Available test cases'}</div>
               </div>
             </div>
 
@@ -915,7 +952,7 @@ export function VerificationEvals() {
                 <span className="material-symbols-outlined text-amber-400 text-2xl">info</span>
                 <div>
                   <p className="text-amber-200 text-sm font-medium">No evaluation results yet</p>
-                  <p className="text-amber-200/70 text-xs">Click "Run All Tests" above to execute all {cases.length} test cases.</p>
+                  <p className="text-amber-200/70 text-xs">Run the free scripted suite above. Live model evaluations are separate CLI runs.</p>
                 </div>
               </div>
             )}
