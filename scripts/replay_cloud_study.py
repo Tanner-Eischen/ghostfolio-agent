@@ -44,7 +44,7 @@ async def replay(directory, repo, work):
     from langsmith import tracing_context
 
     from evals.application.fixtures import providers
-    from evals.legacy_score import meets_reference
+    from evals import frozen_v2, legacy_score, local_score
     from src.agent import core
     from src.api import routes
     from src.tools import CORE_TOOLS
@@ -58,6 +58,8 @@ async def replay(directory, repo, work):
 
     assert Path(core.__file__).resolve().is_relative_to(repo)
     manifest = json.loads((directory / "manifest.json").read_bytes())
+    grader = {1: legacy_score, 2: frozen_v2, 3: local_score}[manifest.get("grader_version", 1)]
+    meets_reference = grader.meets_reference
     tasks = {t["id"]: t for t in manifest["tasks"]}
     rows = []
     logging.disable(logging.CRITICAL)

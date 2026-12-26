@@ -6,9 +6,15 @@ An unresolved account request uses a tool-free model turn. The app accepts a req
 
 The second grader version evaluates stale-price explanations, optional holding amounts, share-count formatting and whether a clarification includes an unsupported claim. Historical studies retain their original scorer and answer records.
 
+## RC3 results
+
+The [RC3 live study](evaluations/rc3-live/REPORT.md) includes all 240 attempts. Compare the archived and fresh responses under [both versions of the grader](evaluations/rc3-live/grader-comparison.json). The [interactive report](https://tanner-eischen.github.io/assets/downloads/ghostfolio-rc3-live.html) includes individual responses, follow-up corrections and a filter for unspecified accounts.
+
+The [RC3 ZIP](https://tanner-eischen.github.io/assets/downloads/ghostfolio-agent-0.2.0-rc.3.zip) was frozen before the run. Verify it with its [SHA-256 checksum](https://tanner-eischen.github.io/assets/downloads/ghostfolio-agent-0.2.0-rc.3.zip.sha256). I built this ZIP from a clean extraction without an environment file, repeated the desktop and mobile smoke tests, and ran the isolated Ghostfolio 3.107.0 integration test on disposable accounts. Empty holdings, rejected credentials and the two EUR accounts passed. This integration test ran separately from cloud inference.
+
 ## Earlier RC2 tests
 
-The [RC2 live study](evaluations/rc2-live/REPORT.md) evaluated the published ZIP with six repeats of 40 synthetic scenarios. The automatic grader matched 226/240 attempts. The first three repeats matched 112/120 and the second three matched 114/120. The [interactive report](https://tanner-eischen.github.io/assets/downloads/ghostfolio-rc2-live.html) shows individual answers and where the app corrected a draft.
+The [RC2 live study](evaluations/rc2-live/REPORT.md) evaluated the earlier RC2 ZIP with six repeats of 40 synthetic scenarios. The automatic grader matched 226/240 attempts. The first three repeats matched 112/120 and the second three matched 114/120. The [interactive report](https://tanner-eischen.github.io/assets/downloads/ghostfolio-rc2-live.html) shows individual answers and where the app corrected a draft.
 
 The [earlier cloud evaluation](evaluations/cloud-qwen/REPORT.md) compares public revision `3afbf8c` with the original RC1 ZIP. It contains 40 scenarios, three repeats on each revision and 240 attempts. The full score includes application errors. RC2 contains subsequent corrections. The report separates replaying captured drafts from sending a new request to a live model.
 
@@ -18,7 +24,7 @@ The [Docker installation record](INSTALL_CHECK.md) covers the source ZIP, a real
 
 The [public revision](https://github.com/Tanner-Eischen/ghostfolio-agent/tree/3afbf8cf96aaad6a8ae19d394e5987df0fd2cd23) received the same synthetic positions and quote as the candidate. Both holdings have 50 shares. AAPL costs $180 per share and MSFT costs $420 per share. The portfolio holds $9,000 plus $21,000.
 
-| Claim | [Public checker](evaluations/replay/before.json) | [Candidate checker](evaluations/replay/after-rc2.json) |
+| Claim | [Public checker](evaluations/replay/before.json) | [Candidate checker](evaluations/replay/after-rc3.json) |
 | --- | --- | --- |
 | Portfolio total $30,000 | Accepted | Accepted |
 | AAPL share price $180 | Accepted | Accepted |
@@ -29,7 +35,7 @@ These four calls run the verification pipeline with fixed inputs. They contain n
 
 ## Free application tests
 
-The [scripted run](evaluations/replay/application-summary-rc2.json) completed 200 scenarios, 255 turns and 165 separate challenges on synthetic providers. All 200 scenarios and 165 challenges passed. The script supplied the intended tool and arguments. It cannot measure natural-language tool selection. The 75 legacy routing cases were validated for structure only. The offline benchmark with two repeats measured 10/24 versus 24/24 for its intentionally faulty and corrected policies. These are separate measurements.
+The [RC3 scripted run](evaluations/replay/application-summary-rc3.json) completed 200 scenarios, 255 turns and 165 separate challenges on synthetic providers. All 200 scenarios and 165 challenges passed. The script supplied the intended tool and arguments. It cannot measure natural-language tool selection. The 75 legacy routing cases were validated for structure only. The offline benchmark with two repeats measured 10/24 versus 24/24 for its intentionally faulty and corrected policies. These are separate measurements.
 
 Paired controls exercise wrong currencies, account scope, share counts, performance signs, missing input, concentration, timing and failures. When one symbol or account is unavailable, the assistant can reconstruct a supported answer and verify it again. The draft verdict is recorded separately. History retains the visible answer. The checks are rules for recognized wording. They do not provide a guarantee for arbitrary free text.
 
@@ -83,4 +89,4 @@ For the full proposed design, replace `--limit 4` with `--repeats 3`. Review fai
 
 The source package excludes runtime reports, personal data, local model files and Git metadata. Run `python scripts/package_release.py dist/ghostfolio-agent-0.2.0-rc.3.zip` from a reviewed checkout to create the ZIP and its SHA-256 checksum. The optional environment file requires Compose 2.24 or later.
 
-The [interactive case study](https://tanner-eischen.github.io/case-studies/ghostfolio-agent.html) replays all four RC2 decisions and links to the live study and its limitations. The downloadable archive includes the React Router 7.18.8 lockfile update. Verify its checksum before comparing it with another build. For a rollback, keep the download, checksum, and recorded checker decisions together.
+The [interactive case study](https://tanner-eischen.github.io/case-studies/ghostfolio-agent.html) replays all four RC3 decisions and links to the live study and its limitations. The downloadable archive includes the React Router 7.18.8 lockfile update. Verify its checksum before comparing it with another build. For a rollback, keep the download, checksum, and recorded checker decisions together.

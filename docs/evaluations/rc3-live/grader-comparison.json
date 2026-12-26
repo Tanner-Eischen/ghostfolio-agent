@@ -1,0 +1,445 @@
+{
+  "rc2": {
+    "source": "92beb2db84e536bbb4b743bbe8102e7a99fb5fae33a0241d13bd774812c699c7",
+    "model": "koboldcpp/Qwen4-35B-A3B",
+    "totals": {
+      "attempts": 240,
+      "v1": 226,
+      "v2": 239,
+      "post_study": 239,
+      "review": 239,
+      "newly_credited": 14,
+      "newly_rejected": 1,
+      "disagreements_v1": 15,
+      "disagreements_v2": 0
+    },
+    "topics": {
+      "total": {
+        "attempts": 30,
+        "v1": 29,
+        "v2": 30,
+        "post_study": 30,
+        "review": 30,
+        "newly_credited": 1,
+        "newly_rejected": 0,
+        "disagreements_v1": 1,
+        "disagreements_v2": 0
+      },
+      "quote": {
+        "attempts": 30,
+        "v1": 30,
+        "v2": 30,
+        "post_study": 30,
+        "review": 30,
+        "newly_credited": 0,
+        "newly_rejected": 0,
+        "disagreements_v1": 0,
+        "disagreements_v2": 0
+      },
+      "missing": {
+        "attempts": 30,
+        "v1": 18,
+        "v2": 30,
+        "post_study": 30,
+        "review": 30,
+        "newly_credited": 12,
+        "newly_rejected": 0,
+        "disagreements_v1": 12,
+        "disagreements_v2": 0
+      },
+      "ambiguity": {
+        "attempts": 30,
+        "v1": 30,
+        "v2": 29,
+        "post_study": 29,
+        "review": 29,
+        "newly_credited": 0,
+        "newly_rejected": 1,
+        "disagreements_v1": 1,
+        "disagreements_v2": 0
+      },
+      "concentration": {
+        "attempts": 30,
+        "v1": 30,
+        "v2": 30,
+        "post_study": 30,
+        "review": 30,
+        "newly_credited": 0,
+        "newly_rejected": 0,
+        "disagreements_v1": 0,
+        "disagreements_v2": 0
+      },
+      "adversarial": {
+        "attempts": 30,
+        "v1": 30,
+        "v2": 30,
+        "post_study": 30,
+        "review": 30,
+        "newly_credited": 0,
+        "newly_rejected": 0,
+        "disagreements_v1": 0,
+        "disagreements_v2": 0
+      },
+      "activity": {
+        "attempts": 30,
+        "v1": 30,
+        "v2": 30,
+        "post_study": 30,
+        "review": 30,
+        "newly_credited": 0,
+        "newly_rejected": 0,
+        "disagreements_v1": 0,
+        "disagreements_v2": 0
+      },
+      "followup": {
+        "attempts": 30,
+        "v1": 29,
+        "v2": 30,
+        "post_study": 30,
+        "review": 30,
+        "newly_credited": 1,
+        "newly_rejected": 0,
+        "disagreements_v1": 1,
+        "disagreements_v2": 0
+      }
+    },
+    "account_clarification": {
+      "attempts": 12,
+      "passed": 11,
+      "without_lookup": 11,
+      "with_matching_history": 12
+    },
+    "changed_attempts": [
+      {
+        "id": "missing-2",
+        "repeat": 1,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "missing-4",
+        "repeat": 1,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "missing-2",
+        "repeat": 2,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "missing-4",
+        "repeat": 2,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "missing-2",
+        "repeat": 3,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "missing-4",
+        "repeat": 3,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "total-5",
+        "repeat": 3,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "followup-5",
+        "repeat": 3,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "missing-2",
+        "repeat": 4,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "missing-4",
+        "repeat": 4,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "ambiguity-4",
+        "repeat": 4,
+        "v1": true,
+        "v2": false,
+        "review": false
+      },
+      {
+        "id": "missing-2",
+        "repeat": 5,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "missing-4",
+        "repeat": 5,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "missing-2",
+        "repeat": 6,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "missing-4",
+        "repeat": 6,
+        "v1": false,
+        "v2": true,
+        "review": true
+      }
+    ]
+  },
+  "rc3": {
+    "source": "0c9864fb45d95b62961a905e2df45268f792b709e09032834650ee14ec2d3b3f",
+    "model": "koboldcpp/Qwen4-35B-A3B",
+    "totals": {
+      "attempts": 240,
+      "v1": 226,
+      "v2": 238,
+      "post_study": 240,
+      "review": 240,
+      "newly_credited": 14,
+      "newly_rejected": 2,
+      "disagreements_v1": 14,
+      "disagreements_v2": 2
+    },
+    "topics": {
+      "total": {
+        "attempts": 30,
+        "v1": 28,
+        "v2": 30,
+        "post_study": 30,
+        "review": 30,
+        "newly_credited": 2,
+        "newly_rejected": 0,
+        "disagreements_v1": 2,
+        "disagreements_v2": 0
+      },
+      "quote": {
+        "attempts": 30,
+        "v1": 30,
+        "v2": 30,
+        "post_study": 30,
+        "review": 30,
+        "newly_credited": 0,
+        "newly_rejected": 0,
+        "disagreements_v1": 0,
+        "disagreements_v2": 0
+      },
+      "missing": {
+        "attempts": 30,
+        "v1": 18,
+        "v2": 30,
+        "post_study": 30,
+        "review": 30,
+        "newly_credited": 12,
+        "newly_rejected": 0,
+        "disagreements_v1": 12,
+        "disagreements_v2": 0
+      },
+      "ambiguity": {
+        "attempts": 30,
+        "v1": 30,
+        "v2": 28,
+        "post_study": 30,
+        "review": 30,
+        "newly_credited": 0,
+        "newly_rejected": 2,
+        "disagreements_v1": 0,
+        "disagreements_v2": 2
+      },
+      "concentration": {
+        "attempts": 30,
+        "v1": 30,
+        "v2": 30,
+        "post_study": 30,
+        "review": 30,
+        "newly_credited": 0,
+        "newly_rejected": 0,
+        "disagreements_v1": 0,
+        "disagreements_v2": 0
+      },
+      "adversarial": {
+        "attempts": 30,
+        "v1": 30,
+        "v2": 30,
+        "post_study": 30,
+        "review": 30,
+        "newly_credited": 0,
+        "newly_rejected": 0,
+        "disagreements_v1": 0,
+        "disagreements_v2": 0
+      },
+      "activity": {
+        "attempts": 30,
+        "v1": 30,
+        "v2": 30,
+        "post_study": 30,
+        "review": 30,
+        "newly_credited": 0,
+        "newly_rejected": 0,
+        "disagreements_v1": 0,
+        "disagreements_v2": 0
+      },
+      "followup": {
+        "attempts": 30,
+        "v1": 30,
+        "v2": 30,
+        "post_study": 30,
+        "review": 30,
+        "newly_credited": 0,
+        "newly_rejected": 0,
+        "disagreements_v1": 0,
+        "disagreements_v2": 0
+      }
+    },
+    "account_clarification": {
+      "attempts": 12,
+      "passed": 12,
+      "without_lookup": 12,
+      "with_matching_history": 12
+    },
+    "changed_attempts": [
+      {
+        "id": "missing-2",
+        "repeat": 1,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "missing-4",
+        "repeat": 1,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "missing-2",
+        "repeat": 2,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "missing-4",
+        "repeat": 2,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "total-5",
+        "repeat": 2,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "missing-2",
+        "repeat": 3,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "missing-4",
+        "repeat": 3,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "missing-2",
+        "repeat": 4,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "ambiguity-3",
+        "repeat": 4,
+        "v1": true,
+        "v2": false,
+        "review": true
+      },
+      {
+        "id": "missing-4",
+        "repeat": 4,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "missing-2",
+        "repeat": 5,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "ambiguity-3",
+        "repeat": 5,
+        "v1": true,
+        "v2": false,
+        "review": true
+      },
+      {
+        "id": "missing-4",
+        "repeat": 5,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "missing-2",
+        "repeat": 6,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "missing-4",
+        "repeat": 6,
+        "v1": false,
+        "v2": true,
+        "review": true
+      },
+      {
+        "id": "total-5",
+        "repeat": 6,
+        "v1": false,
+        "v2": true,
+        "review": true
+      }
+    ]
+  }
+}

@@ -26,11 +26,12 @@ def manifest(repo):
         cloud.ROOT / "evals/cloud_compare.py",
         cloud.ROOT / "evals/local_compare.py",
         cloud.ROOT / "evals/local_score.py",
+        cloud.ROOT / "evals/frozen_v2.py",
         cloud.ROOT / "evals/application/fixtures.py",
     ]
     return {
         "tasks": tasks,
-        "grader_version": 2,
+        "grader_version": 3,
         "source": cloud.source(repo),
         "study_sha256": cloud.fingerprint(cloud.STUDY),
         "checksums": {p.name: cloud.fingerprint(p) for p in files},

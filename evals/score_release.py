@@ -12,10 +12,12 @@ from statistics import median
 if __package__:
     from . import cloud_compare as cloud
     from .legacy_score import meets_reference as legacy_matches
+    from .frozen_v2 import meets_reference as study_matches
     from .local_score import meets_reference
 else:
     import cloud_compare as cloud
     from legacy_score import meets_reference as legacy_matches
+    from frozen_v2 import meets_reference as study_matches
     from local_score import meets_reference
 
 
@@ -57,13 +59,16 @@ def validate(meta, rows):
         raise ValueError("Unexpected model or provider")
     # Git can check out text files using a different line ending on Windows.
     version = meta.get("grader_version", 1)
-    if version not in (1, 2):
+    files = {1: "legacy_score.py", 2: "frozen_v2.py", 3: "local_score.py"}
+    if version not in files:
         raise ValueError("Unsupported grader version")
-    filename = "local_score.py" if version == 2 else "legacy_score.py"
-    for path in (cloud.ROOT / "evals" / filename, cloud.STUDY):
-        digest = (
-            meta["study_sha256"] if path == cloud.STUDY else meta["checksums"]["local_score.py"]
-        )
+    expected = {
+        cloud.STUDY: meta["study_sha256"],
+        cloud.ROOT / "evals" / files[version]: meta["checksums"]["local_score.py"],
+    }
+    if version == 3:
+        expected[cloud.ROOT / "evals/frozen_v2.py"] = meta["checksums"]["frozen_v2.py"]
+    for path, digest in expected.items():
         value = path.read_bytes().replace(b"\r\n", b"\n")
         if digest not in {
             hashlib.sha256(data).hexdigest() for data in (value, value.replace(b"\n", b"\r\n"))
@@ -134,7 +139,9 @@ def summarize(directory, review=None):
     tasks = validate(meta, rows)
     if review is not None and set(review) != set(review_sheet(rows)):
         raise ValueError("Review must cover each distinct scenario and reply")
-    grader = meets_reference if meta.get("grader_version", 1) == 2 else legacy_matches
+    grader = {1: legacy_matches, 2: study_matches, 3: meets_reference}[
+        meta.get("grader_version", 1)
+    ]
     scored = [classify(tasks[r["id"]], r, review or {}, grader=grader) for r in rows]
     by_topic, by_task = defaultdict(list), defaultdict(list)
     for row in scored:

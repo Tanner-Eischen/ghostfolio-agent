@@ -2,7 +2,7 @@
 
 A single-owner portfolio assistant with a free, local verification demo. Try four claims about two fictional holdings and see why a $180 share price cannot answer a question about a $30,000 portfolio.
 
-[Try the interactive demo](https://tanner-eischen.github.io/case-studies/ghostfolio-agent.html#replay) · [Explore the 240 live RC2 attempts](https://tanner-eischen.github.io/assets/downloads/ghostfolio-rc2-live.html) · [Read the installation checks](docs/INSTALL_CHECK.md)
+[Try the interactive demo](https://tanner-eischen.github.io/case-studies/ghostfolio-agent.html#replay) · [Explore 240 live RC3 attempts](https://tanner-eischen.github.io/assets/downloads/ghostfolio-rc3-live.html) · [Read the installation checks](docs/INSTALL_CHECK.md)
 
 ## Try it in Docker
 
@@ -14,7 +14,7 @@ A single-owner portfolio assistant with a free, local verification demo. Try fou
 docker compose up --build
 ```
 
-Open [localhost:3000](http://localhost:3000) when both services are healthy. The first build downloads dependencies. The demo needs no account, API key, `.env` file, Git history, Python or Node installation. Select **Portfolio total $180** and expect **Claim rejected**. Select **AAPL share price $180** and expect **Claim accepted**. The local app runs the verifier on each click. The [recorded example](docs/evaluations/replay/after-rc2.json) contains the same four decisions without running the checker.
+Open [localhost:3000](http://localhost:3000) when both services are healthy. The first build downloads dependencies. The demo needs no account, API key, `.env` file, Git history, Python or Node installation. Select **Portfolio total $180** and expect **Claim rejected**. Select **AAPL share price $180** and expect **Claim accepted**. The local app runs the verifier on each click. The [recorded example](docs/evaluations/replay/after-rc3.json) contains the same four decisions without running the checker.
 
 ![Guest demo showing why the checker rejects a $180 portfolio balance](docs/images/ghostfolio-demo.png)
 
@@ -52,6 +52,19 @@ Choose **Verify connection**. The backend authenticates afresh, checks the portf
 
 If a question refers to an account without identifying it, the assistant asks which account to use before it can read portfolio data. The release grader checks the full answer, handles Markdown around quantities and checks extra holding values against the fixture. The [published RC2 study](docs/evaluations/rc2-live/REPORT.md) retains its original grades.
 
+## Latest live evaluation
+
+RC3 matched the revised answer key on **238/240 attempts (99.2%)**. It asked which account to use on 12 of 12 unspecified-account requests. The study used 40 familiar synthetic scenarios, each repeated six times on AI Horde with `koboldcpp/Qwen4-35B-A3B`.
+
+| Live responses | Original grader | Revised grader |
+| --- | ---: | ---: |
+| Archived RC2 | 226/240 | 239/240 |
+| New RC3 | 226/240 | 238/240 |
+
+The grading changes explain most of the difference between the original RC2 headline and the latest score. Compare releases within a column to keep the scoring rule constant.
+
+[Full report and limitations](docs/evaluations/rc3-live/REPORT.md) · [Inspect the account checks](https://tanner-eischen.github.io/assets/downloads/ghostfolio-rc3-live.html#account) · [Download the records](https://tanner-eischen.github.io/assets/downloads/ghostfolio-rc3-live-evidence.zip)
+
 ## Earlier RC2 live evaluation
 
 The published RC2 app matched the fixed answer key on **226 of 240 attempts (94.2%)**. All 40 synthetic scenarios ran six times using `koboldcpp/Qwen4-35B-A3B` on AI Horde. The score covers the full application, including tool lookups, verification corrections and restored history. These scenarios were also used during development.
@@ -64,9 +77,10 @@ The assistant can inspect portfolios, risk, current quotes, price history, trend
 
 | Check | What the result means |
 | --- | --- |
-| [Four fixed checks](docs/evaluations/replay/after-rc2.json) | Decisions on scripted claims using the real verifier. A rejected false claim is a passing test. |
+| [Four fixed checks](docs/evaluations/replay/after-rc3.json) | Decisions on scripted claims using the real verifier. A rejected false claim is a passing test. |
 | [Application suite](evals/application/README.md) | Scripted tool calls, synthetic providers, authenticated chat and restored history. The script is told which tool to call. |
 | [Offline benchmark](evals/benchmark/README.md) | Comparison of two deterministic policies with injected errors. |
+| [RC3 live study](docs/evaluations/rc3-live/REPORT.md) | 240 fresh attempts with the account fix, plus both graders applied to RC2 and RC3. |
 | [RC2 live study](docs/evaluations/rc2-live/REPORT.md) | All 240 fresh attempts used the downloadable RC2 build. |
 | [Earlier comparison](docs/evaluations/cloud-qwen/REPORT.md) | A separate 240 attempts split between the original app and RC1, followed by an offline recheck of the recorded drafts. |
 

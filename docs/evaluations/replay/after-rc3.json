@@ -1,0 +1,104 @@
+{
+  "kind": "scripted synthetic checker replay",
+  "checker_sha256": "7855ebde8d1a86888f3e37d105ab7bf14a0d66236f8cc7ca1390572d809772f3",
+  "fixture_sha256": "6eeaf4ebb73ad0b04b0706aea0733481e3371432503e3308ce31765682efdcb8",
+  "model_calls": 0,
+  "cases": [
+    {
+      "id": "balance",
+      "claim": "Portfolio total is $30,000.",
+      "accepted": true,
+      "expected": true,
+      "reason": "50 \u00d7 $180 plus 50 \u00d7 $420 gives $9,000 + $21,000 = $30,000.",
+      "holdings": [
+        {
+          "symbol": "AAPL",
+          "quantity": 50,
+          "value": 9000,
+          "allocation_pct": 30.0
+        },
+        {
+          "symbol": "MSFT",
+          "quantity": 50,
+          "value": 21000,
+          "allocation_pct": 70.0
+        }
+      ],
+      "total": 30000,
+      "currency": "USD",
+      "synthetic": true
+    },
+    {
+      "id": "quote",
+      "claim": "AAPL share price is $180.",
+      "accepted": true,
+      "expected": true,
+      "reason": "The quote lists $180 for one share of AAPL.",
+      "holdings": [
+        {
+          "symbol": "AAPL",
+          "quantity": 50,
+          "value": 9000,
+          "allocation_pct": 30.0
+        },
+        {
+          "symbol": "MSFT",
+          "quantity": 50,
+          "value": 21000,
+          "allocation_pct": 70.0
+        }
+      ],
+      "total": 30000,
+      "currency": "USD",
+      "synthetic": true
+    },
+    {
+      "id": "swapped",
+      "claim": "Portfolio total is $180.",
+      "accepted": false,
+      "expected": false,
+      "reason": "$180 buys one share of AAPL. The two positions together are worth $30,000.",
+      "holdings": [
+        {
+          "symbol": "AAPL",
+          "quantity": 50,
+          "value": 9000,
+          "allocation_pct": 30.0
+        },
+        {
+          "symbol": "MSFT",
+          "quantity": 50,
+          "value": 21000,
+          "allocation_pct": 70.0
+        }
+      ],
+      "total": 30000,
+      "currency": "USD",
+      "synthetic": true
+    },
+    {
+      "id": "invented",
+      "claim": "Portfolio total is $999.",
+      "accepted": false,
+      "expected": false,
+      "reason": "Neither position nor the portfolio total supports $999.",
+      "holdings": [
+        {
+          "symbol": "AAPL",
+          "quantity": 50,
+          "value": 9000,
+          "allocation_pct": 30.0
+        },
+        {
+          "symbol": "MSFT",
+          "quantity": 50,
+          "value": 21000,
+          "allocation_pct": 70.0
+        }
+      ],
+      "total": 30000,
+      "currency": "USD",
+      "synthetic": true
+    }
+  ]
+}

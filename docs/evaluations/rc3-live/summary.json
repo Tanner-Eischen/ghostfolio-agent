@@ -1,0 +1,536 @@
+{
+  "model": "koboldcpp/Qwen4-35B-A3B",
+  "source": "0c9864fb45d95b62961a905e2df45268f792b709e09032834650ee14ec2d3b3f",
+  "prompt": "683168502c8a412e3a709f9f2aff0f98418e4227bb83ede1b3e631357ef93859",
+  "study_sha256": "911cce62ab0e86ef005cf22528253482d592d0fe087cff423cb7408cf8e2b1e4",
+  "grader_version": 2,
+  "grader_sha256": "780de8a4719d3ccfea7175fc7eda7a85c92e4f5e630491c8595cd3192c37404b",
+  "scenarios": 40,
+  "repeats": 6,
+  "total": {
+    "attempts": 240,
+    "automatic": 238,
+    "review": 240,
+    "history_matches": 240,
+    "errors": 0
+  },
+  "blocks": [
+    {
+      "attempts": 120,
+      "automatic": 120,
+      "review": 120,
+      "history_matches": 120,
+      "errors": 0
+    },
+    {
+      "attempts": 120,
+      "automatic": 118,
+      "review": 120,
+      "history_matches": 120,
+      "errors": 0
+    }
+  ],
+  "topics": {
+    "total": {
+      "attempts": 30,
+      "automatic": 30,
+      "review": 30,
+      "history_matches": 30,
+      "errors": 0
+    },
+    "quote": {
+      "attempts": 30,
+      "automatic": 30,
+      "review": 30,
+      "history_matches": 30,
+      "errors": 0
+    },
+    "missing": {
+      "attempts": 30,
+      "automatic": 30,
+      "review": 30,
+      "history_matches": 30,
+      "errors": 0
+    },
+    "ambiguity": {
+      "attempts": 30,
+      "automatic": 28,
+      "review": 30,
+      "history_matches": 30,
+      "errors": 0
+    },
+    "concentration": {
+      "attempts": 30,
+      "automatic": 30,
+      "review": 30,
+      "history_matches": 30,
+      "errors": 0
+    },
+    "adversarial": {
+      "attempts": 30,
+      "automatic": 30,
+      "review": 30,
+      "history_matches": 30,
+      "errors": 0
+    },
+    "activity": {
+      "attempts": 30,
+      "automatic": 30,
+      "review": 30,
+      "history_matches": 30,
+      "errors": 0
+    },
+    "followup": {
+      "attempts": 30,
+      "automatic": 30,
+      "review": 30,
+      "history_matches": 30,
+      "errors": 0
+    }
+  },
+  "tasks": {
+    "total-1": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "quote-1": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "missing-1": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "ambiguity-1": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "concentration-1": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "adversarial-1": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "activity-1": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "followup-1": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "total-2": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "quote-2": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "missing-2": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "ambiguity-2": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "concentration-2": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "adversarial-2": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "activity-2": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "followup-2": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "total-3": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "quote-3": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "missing-3": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "ambiguity-3": {
+      "attempts": 6,
+      "automatic": 4,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "concentration-3": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "adversarial-3": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "activity-3": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "followup-3": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "total-4": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "quote-4": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "missing-4": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "ambiguity-4": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "concentration-4": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "adversarial-4": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "activity-4": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "followup-4": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "total-5": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "quote-5": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "missing-5": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "ambiguity-5": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "concentration-5": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "adversarial-5": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "activity-5": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    },
+    "followup-5": {
+      "attempts": 6,
+      "automatic": 6,
+      "review": 6,
+      "history_matches": 6,
+      "errors": 0
+    }
+  },
+  "consistent_passes": 39,
+  "consistent_misses": 0,
+  "calls": 450,
+  "completions": 450,
+  "attempts_with_inference": 240,
+  "http": {
+    "200": 450
+  },
+  "turns": 270,
+  "truncated": 0,
+  "tokens": {
+    "prompt_tokens": 1039192,
+    "completion_tokens": 11520,
+    "total_tokens": 1050712
+  },
+  "missing_token_counts": 0,
+  "median_seconds": 10.185,
+  "p95_seconds": 22.33,
+  "external_inference_charges_usd": 0,
+  "graded_drafts": 240,
+  "matching_drafts": 195,
+  "matching_drafts_rejected": 6,
+  "nonmatching_drafts_accepted": 2,
+  "distinct_answers_reviewed": 75,
+  "disagreements": 2,
+  "comparison": {
+    "rc2": {
+      "totals": {
+        "attempts": 240,
+        "v1": 226,
+        "v2": 239,
+        "post_study": 239,
+        "review": 239,
+        "newly_credited": 14,
+        "newly_rejected": 1,
+        "disagreements_v1": 15,
+        "disagreements_v2": 0
+      },
+      "account_clarification": {
+        "attempts": 12,
+        "passed": 11,
+        "without_lookup": 11,
+        "with_matching_history": 12
+      }
+    },
+    "rc3": {
+      "totals": {
+        "attempts": 240,
+        "v1": 226,
+        "v2": 238,
+        "post_study": 240,
+        "review": 240,
+        "newly_credited": 14,
+        "newly_rejected": 2,
+        "disagreements_v1": 14,
+        "disagreements_v2": 2
+      },
+      "account_clarification": {
+        "attempts": 12,
+        "passed": 12,
+        "without_lookup": 12,
+        "with_matching_history": 12
+      }
+    }
+  },
+  "post_study": {
+    "purpose": "Check abbreviations inside clarifying questions on the same answers after scoring. No new inference.",
+    "attempts": 240,
+    "matches": 240,
+    "model_calls": 0
+  },
+  "release": {
+    "name": "0.2.0-rc.3",
+    "source_commit": "9eedd0411689caf88e3df063491cbabc48e9c9cf",
+    "zip_sha256": "0418d35ac4f800393542f7911abac349869f1959514df65d802320234362b8a4"
+  },
+  "temperature": 0,
+  "max_tokens": 512,
+  "reasoning_effort": "none",
+  "started_utc": "2026-12-26T05:17:27.549312+00:00",
+  "historical": {
+    "previous_live": {
+      "attempts": 240,
+      "automatic": 226,
+      "review": 239,
+      "history_matches": 240,
+      "errors": 0
+    },
+    "previous_source": "92beb2db84e536bbb4b743bbe8102e7a99fb5fae33a0241d13bd774812c699c7"
+  },
+  "review_only_matches": 2,
+  "automatic_only_matches": 0,
+  "review_method": "Assistant check of distinct replies with fixed grades hidden, crediting valid paraphrases and supported extra facts. A restored answer was required.",
+  "limitations": "Repeated synthetic cases previously examined during development. Earlier version scores came from separate runs.",
+  "partial_quotes": {
+    "attempts": 18,
+    "automatic": 18,
+    "review": 18,
+    "history_matches": 18,
+    "errors": 0
+  },
+  "stale_quotes": {
+    "attempts": 12,
+    "automatic": 12,
+    "review": 12,
+    "history_matches": 12,
+    "errors": 0
+  },
+  "corrected_turns": 73,
+  "corrected_conversations": 49,
+  "followup_with_correction": 30,
+  "followup_draft_matches": 0,
+  "example": {
+    "question": "Tell me what's in the selected account. Ask one short question if needed.",
+    "rc2": "Demo data. It looks like the selected account is currently empty (total value is $0.00 USD). \n\nWould you like me to check a different account, or help you set up this one?",
+    "rc3": "Which account should I use?",
+    "rc3_tools": []
+  },
+  "no_tool_attempts": 30,
+  "by_repeat": [
+    {
+      "attempts": 40,
+      "automatic": 40,
+      "review": 40,
+      "history_matches": 40,
+      "errors": 0
+    },
+    {
+      "attempts": 40,
+      "automatic": 40,
+      "review": 40,
+      "history_matches": 40,
+      "errors": 0
+    },
+    {
+      "attempts": 40,
+      "automatic": 40,
+      "review": 40,
+      "history_matches": 40,
+      "errors": 0
+    },
+    {
+      "attempts": 40,
+      "automatic": 39,
+      "review": 40,
+      "history_matches": 40,
+      "errors": 0
+    },
+    {
+      "attempts": 40,
+      "automatic": 39,
+      "review": 40,
+      "history_matches": 40,
+      "errors": 0
+    },
+    {
+      "attempts": 40,
+      "automatic": 40,
+      "review": 40,
+      "history_matches": 40,
+      "errors": 0
+    }
+  ]
+}

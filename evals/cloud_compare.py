@@ -147,7 +147,7 @@ def run(args):
     repos = {"before": args.baseline.resolve(), "after": args.candidate.resolve()}
     meta = {
         "tasks": tasks,
-        "grader_version": 2,
+        "grader_version": 3,
         "study_sha256": fingerprint(STUDY),
         "checksums": {
             p.name: fingerprint(p)
@@ -155,6 +155,7 @@ def run(args):
                 Path(__file__),
                 ROOT / "evals/local_compare.py",
                 ROOT / "evals/local_score.py",
+                ROOT / "evals/frozen_v2.py",
                 ROOT / "evals/application/fixtures.py",
             )
         },
