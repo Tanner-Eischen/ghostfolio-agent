@@ -11,9 +11,11 @@ from statistics import median
 
 if __package__:
     from . import cloud_compare as cloud
+    from .legacy_score import meets_reference as legacy_matches
     from .local_score import meets_reference
 else:
     import cloud_compare as cloud
+    from legacy_score import meets_reference as legacy_matches
     from local_score import meets_reference
 
 
@@ -54,8 +56,14 @@ def validate(meta, rows):
     if meta["model"] != cloud.MODEL or meta["endpoint"] != cloud.ENDPOINT:
         raise ValueError("Unexpected model or provider")
     # Git can check out text files using a different line ending on Windows.
-    for path in (cloud.ROOT / "evals/local_score.py", cloud.STUDY):
-        digest = meta["study_sha256"] if path == cloud.STUDY else meta["checksums"][path.name]
+    version = meta.get("grader_version", 1)
+    if version not in (1, 2):
+        raise ValueError("Unsupported grader version")
+    filename = "local_score.py" if version == 2 else "legacy_score.py"
+    for path in (cloud.ROOT / "evals" / filename, cloud.STUDY):
+        digest = (
+            meta["study_sha256"] if path == cloud.STUDY else meta["checksums"]["local_score.py"]
+        )
         value = path.read_bytes().replace(b"\r\n", b"\n")
         if digest not in {
             hashlib.sha256(data).hexdigest() for data in (value, value.replace(b"\n", b"\r\n"))
@@ -82,7 +90,7 @@ def validate(meta, rows):
     return tasks
 
 
-def classify(task, row, review):
+def classify(task, row, review, *, grader=meets_reference):
     turns = row["turns"]
     final = [turn["answer"] for turn in turns]
     drafts = [turn["draft"] for turn in turns]
@@ -96,13 +104,13 @@ def classify(task, row, review):
         "id": row["id"],
         "repeat": row["repetition"] + 1,
         "block": row["block"],
-        "automatic": bool(valid and meets_reference(task, final)),
+        "automatic": bool(valid and grader(task, final)),
         "review": bool(valid and accepted) if accepted is not None else None,
         "review_id": key,
         "history": history,
         "error": row.get("error"),
         "verified": all(t["verified"] for t in turns) if history else None,
-        "draft_match": bool(meets_reference(task, drafts)) if history and all(drafts) else None,
+        "draft_match": bool(grader(task, drafts)) if history and all(drafts) else None,
         "draft_verified": all(t["draft_verified"] for t in turns) if history else None,
         "seconds": row["seconds"],
         "calls": len(row["calls"]),
@@ -126,7 +134,8 @@ def summarize(directory, review=None):
     tasks = validate(meta, rows)
     if review is not None and set(review) != set(review_sheet(rows)):
         raise ValueError("Review must cover each distinct scenario and reply")
-    scored = [classify(tasks[r["id"]], r, review or {}) for r in rows]
+    grader = meets_reference if meta.get("grader_version", 1) == 2 else legacy_matches
+    scored = [classify(tasks[r["id"]], r, review or {}, grader=grader) for r in rows]
     by_topic, by_task = defaultdict(list), defaultdict(list)
     for row in scored:
         by_task[row["id"]].append(row)
@@ -138,6 +147,7 @@ def summarize(directory, review=None):
         "source": meta["source"],
         "prompt": rows[0]["prompt"],
         "study_sha256": meta["study_sha256"],
+        "grader_version": meta.get("grader_version", 1),
         "grader_sha256": meta["checksums"]["local_score.py"],
         "scenarios": len(tasks),
         "repeats": meta["repeats"],

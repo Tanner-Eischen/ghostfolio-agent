@@ -129,7 +129,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Ghostfolio Agent API",
     description="AI-powered portfolio assistant for Ghostfolio",
-    version="0.2.0rc2",
+    version="0.2.0rc3",
     lifespan=lifespan,
     docs_url="/docs",
     redoc_url="/redoc",
@@ -305,7 +305,7 @@ async def health_check() -> HealthResponse:
 
     return HealthResponse(
         status="healthy",
-        version="0.2.0rc2",
+        version="0.2.0rc3",
         environment=settings.environment,
         agent_ready=agent_ready,
         dependencies={},
@@ -317,7 +317,7 @@ async def root() -> dict[str, str]:
     """Root endpoint with API info."""
     return {
         "name": "Ghostfolio Agent API",
-        "version": "0.2.0rc2",
+        "version": "0.2.0rc3",
         "docs": "/docs",
         "health": "/health",
         "metrics": "/metrics",

@@ -30,6 +30,7 @@ def manifest(repo):
     ]
     return {
         "tasks": tasks,
+        "grader_version": 2,
         "source": cloud.source(repo),
         "study_sha256": cloud.fingerprint(cloud.STUDY),
         "checksums": {p.name: cloud.fingerprint(p) for p in files},

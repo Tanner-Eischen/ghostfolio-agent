@@ -47,7 +47,7 @@ class FreeChat:
         body = {
             "model": self.model,
             "messages": data["messages"],
-            "tools": data["tools"],
+            "tools": data.get("tools", []),
             "temperature": 0,
             "max_tokens": self.limit,
             "reasoning_effort": "none",
@@ -147,6 +147,7 @@ def run(args):
     repos = {"before": args.baseline.resolve(), "after": args.candidate.resolve()}
     meta = {
         "tasks": tasks,
+        "grader_version": 2,
         "study_sha256": fingerprint(STUDY),
         "checksums": {
             p.name: fingerprint(p)

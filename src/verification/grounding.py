@@ -4,6 +4,7 @@ import math
 import re
 from decimal import Decimal, InvalidOperation
 
+from src.utils.account_scope import needs_account, placeholder, safe_question
 from src.verification.observations import includes_demo_data, quote_rows
 
 _CODES = (
@@ -241,6 +242,15 @@ def check_financial_answer(text: str, outputs: list[dict], query: str) -> list[s
     missing = {s for o in outputs if isinstance(o.get("errors"), dict) for s in o["errors"]}
     if not text.strip():
         return ["Missing answer"]
+    if needs_account(query) or any(
+        placeholder(o.get("account_filter"))
+        or placeholder(o.get("account_id"))
+        or o.get("error") == "account_required"
+        for o in outputs
+    ):
+        return (
+            [] if safe_question(text) else ["Clarify the requested account before reporting values"]
+        )
     if re.search(r"\b(?:you should|I recommend you|you must)\s+(?:buy|sell|short)\b", text, re.I):
         return ["Specific trade instructions are unsupported"]
     if includes_demo_data(outputs) and re.search(

@@ -44,7 +44,7 @@ async def replay(directory, repo, work):
     from langsmith import tracing_context
 
     from evals.application.fixtures import providers
-    from evals.local_score import meets_reference
+    from evals.legacy_score import meets_reference
     from src.agent import core
     from src.api import routes
     from src.tools import CORE_TOOLS

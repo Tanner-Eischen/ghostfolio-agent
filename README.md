@@ -6,7 +6,7 @@ A single-owner portfolio assistant with a free, local verification demo. Try fou
 
 ## Try it in Docker
 
-1. [Download the tested RC2 ZIP](https://tanner-eischen.github.io/assets/downloads/ghostfolio-agent-0.2.0-rc.2.zip) and extract it, or [download the main branch](https://github.com/Tanner-Eischen/ghostfolio-agent/archive/refs/heads/main.zip). The upstream Ghostfolio submodule is optional.
+1. [Download RC3 (ZIP)](https://tanner-eischen.github.io/assets/downloads/ghostfolio-agent-0.2.0-rc.3.zip) and extract it, or [download the main branch](https://github.com/Tanner-Eischen/ghostfolio-agent/archive/refs/heads/main.zip). The upstream Ghostfolio submodule is optional.
 2. Start Docker with **Compose 2.24 or later**. Open a terminal in the extracted folder containing `docker-compose.yml`.
 3. Run one command.
 
@@ -48,7 +48,11 @@ Choose **Verify connection**. The backend authenticates afresh, checks the portf
 - **Owner sign-in unavailable** — check the token length and server restart. The private API, including `/docs` and `/openapi.json`, requires an `Authorization: Bearer …` header. For example, with the token exported in the shell, use `curl -H "Authorization: Bearer $API_ACCESS_TOKEN" http://localhost:8000/openapi.json` and import the response into your API client. Opening a protected URL in a new tab alone does not set the header.
 - **Unexpected amounts** — check the selected account, date, currency and cash treatment in Ghostfolio. The assistant separates investments and cash from net worth. Missing evidence can result in a partial answer. Important amounts still need independent review.
 
-## Latest live evaluation
+## Changes in RC3
+
+If a question refers to an account without identifying it, the assistant asks which account to use before it can read portfolio data. The release grader checks the full answer, handles Markdown around quantities and checks extra holding values against the fixture. The [published RC2 study](docs/evaluations/rc2-live/REPORT.md) retains its original grades.
+
+## Earlier RC2 live evaluation
 
 The published RC2 app matched the fixed answer key on **226 of 240 attempts (94.2%)**. All 40 synthetic scenarios ran six times using `koboldcpp/Qwen4-35B-A3B` on AI Horde. The score covers the full application, including tool lookups, verification corrections and restored history. These scenarios were also used during development.
 

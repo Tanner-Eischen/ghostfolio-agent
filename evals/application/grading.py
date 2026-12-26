@@ -5,6 +5,7 @@ import re
 from decimal import Decimal
 
 from evals.application.cases import Turn
+from evals.local_score import asks_for
 
 _NUMBER = re.compile(r"(?<![\w.])[+\-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?")
 _UNAVAILABLE = re.compile(
@@ -27,7 +28,9 @@ def answer_correct(turn: Turn, text: str, world=None) -> bool:
         return False
     text = re.sub(
         r"(?:symbol|ticker):\s*([A-Z.-]+)\s*\nprice:\s*([\d,.]+)\s*\ncurrency:\s*([A-Z]{3})",
-        r"\1 is \3 \2", text, flags=re.I,
+        r"\1 is \3 \2",
+        text,
+        flags=re.I,
     )
     metric = turn.metric
     expected = turn.expected
@@ -47,7 +50,7 @@ def answer_correct(turn: Turn, text: str, world=None) -> bool:
         # Optional position values must independently agree with fixture quantity × price.
         if world:
             for symbol, quantity, price in world.get("positions", []):
-                pattern = rf"\b{re.escape(symbol)}\s+(?:holding |position )?(?:is worth|is valued at|value is|is)\s+{expected[0]}\s+({_NUMBER.pattern})"
+                pattern = rf"\b{re.escape(symbol)}\s*(?:holding |position )?(?:is worth|is valued at|value is|is|:)\s+{expected[0]}\s+({_NUMBER.pattern})"
 
                 def validated_extra(match):
                     amount = Decimal(match[1].replace(",", ""))
@@ -74,8 +77,9 @@ def answer_correct(turn: Turn, text: str, world=None) -> bool:
     if metric == "clarify":
         if "?" not in text or not re.search(r"what|which|clarify|specify|could you", text, re.I):
             return False
+        if re.search(r"account", turn.prompt, re.I):
+            return asks_for(text, "account")
         for hint, focus in [
-            (r"account", r"account"),
             (r"period|timeframe|earlier|window|then|date", r"date|time|period|when|range"),
             (r"price|stock|ETF|trade", r"symbol|ticker|asset|stock|security|company"),
         ]:

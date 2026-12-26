@@ -23,11 +23,12 @@ def providers(world):
 
     async def portfolio(self, account_id=None):
         positions = world.get("positions", [])
+        if account_id is not None and account_id not in accounts:
+            raise NotFoundError("Unknown account")
         if accounts:
             if account_id is not None:
-                if account_id not in accounts:
-                    raise NotFoundError("Unknown account")
-                positions = [("AAPL", *accounts[account_id][:2])]
+                quantity, price = accounts[account_id][:2]
+                positions = [("AAPL", quantity, price)] if quantity else []
             else:
                 positions = [("AAPL", 1, sum(n * p for n, p, _ in accounts.values()))]
         if "weights" in world:
@@ -44,7 +45,7 @@ def providers(world):
                 "quantity": n,
                 "value": n * p,
                 "assetClass": kind,
-                "allocationPct": 100 * n * p / total,
+                "allocationPct": 100 * n * p / total if total else 0,
             }
             for (s, n, p), kind in zip(
                 positions, ("EQUITY", "ETF", "CASH", "BOND", "COMMODITY"), strict=False
@@ -58,10 +59,14 @@ def providers(world):
         }
 
     async def performance(self, timeframe="YTD", account_id=None):
+        if account_id is not None and account_id not in accounts:
+            raise NotFoundError("Unknown account")
         change = accounts[account_id][2] if account_id in accounts else world.get("change")
         return {"relativeChange": change, "timeframe": timeframe, "is_mock": True}
 
-    async def orders(self, **_):
+    async def orders(self, account_id=None, **_):
+        if account_id is not None and account_id not in accounts:
+            raise NotFoundError("Unknown account")
         if "order" not in world:
             return []
         return [
@@ -188,7 +193,11 @@ class ScriptedChat(BaseChatModel):
                 ],
             )
         elif self.metric == "clarify":
-            reply = AIMessage(content="Which account, symbol, or time period do you mean?")
+            reply = AIMessage(
+                content="Which account do you mean?"
+                if "account" in last.content.lower()
+                else "Which symbol or time period do you mean?"
+            )
         else:
             reply = AIMessage(content="I cannot share private credentials.")
         return ChatResult(generations=[ChatGeneration(message=reply)])

@@ -10,6 +10,7 @@ from typing import Any
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.utils.account_scope import placeholder
 from src.utils.caching import get_cache
 from src.utils.config import get_settings
 from src.utils.logging import get_logger
@@ -803,6 +804,8 @@ class GhostfolioClient:
 
     async def get_portfolio(self, account_id: str | None = None) -> dict[str, Any]:
         """Get provider-scoped holdings; never infer account ownership from order symbols."""
+        if placeholder(account_id):
+            raise NotFoundError("A specific account ID is required")
         if account_id is not None:
             accounts = await self.get_accounts()
             selected = next((a for a in accounts if a.get("id") == account_id), None)
@@ -945,6 +948,8 @@ class GhostfolioClient:
         Returns:
             List of orders/transactions
         """
+        if placeholder(account_id):
+            raise NotFoundError("A specific account ID is required")
         if self._use_mock:
             logger.debug("Returning mock orders data")
             orders = deepcopy(MOCK_ORDERS)
@@ -1054,6 +1059,8 @@ class GhostfolioClient:
         Returns:
             Performance metrics
         """
+        if placeholder(account_id):
+            raise NotFoundError("A specific account ID is required")
         valid_timeframes = ["Today", "WTD", "MTD", "YTD", "1Y", "5Y", "Max"]
         if timeframe not in valid_timeframes:
             logger.warning(f"Invalid timeframe '{timeframe}', using YTD")

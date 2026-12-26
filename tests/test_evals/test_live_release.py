@@ -105,7 +105,7 @@ def test_failure_stays_in_denominator(study, tmp_path):
         score_release.summarize(tmp_path, {})
 
 
-def test_review_groups_markdown_without_changing_primary_score(study):
+def test_review_and_primary_grader_accept_markdown(study):
     meta, rows = study
     task = next(task for task in meta["tasks"] if task["id"] == "followup-1")
     original = next(row for row in rows if row["id"] == task["id"])
@@ -115,7 +115,7 @@ def test_review_groups_markdown_without_changing_primary_score(study):
     marked["turns"][0]["answer"] = "Demo data. **2** shares of AAPL."
     assert score_release.review_id(original) == score_release.review_id(marked)
     assert score_release.classify(task, original, {})["automatic"]
-    assert not score_release.classify(task, marked, {})["automatic"]
+    assert score_release.classify(task, marked, {})["automatic"]
 
 
 def test_worker_receives_only_synthetic_primitives(study):

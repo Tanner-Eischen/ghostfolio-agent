@@ -15,7 +15,7 @@ from functools import wraps
 from typing import Any
 
 from langchain.agents import create_agent
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import StructuredTool
 from langchain_openai import ChatOpenAI
 from langsmith import traceable
@@ -24,6 +24,7 @@ from pydantic import BaseModel
 
 from src.agent.prompts import SYSTEM_PROMPT
 from src.tools import get_all_tools
+from src.utils.account_scope import QUESTION, needs_account, placeholder, safe_question
 from src.utils.config import get_settings
 from src.utils.logging import get_logger
 from src.utils.session_coordination import get_session_coordinator
@@ -75,6 +76,8 @@ def _graph_tool(tool):
 
     @wraps(invoke)
     async def serialize(*args, **kwargs):
+        if placeholder(kwargs.get("account_id")):
+            return {"error": "account_required", "message": QUESTION}
         result = await invoke(*args, **kwargs)
         return result.model_dump(mode="json") if isinstance(result, BaseModel) else result
 
@@ -434,7 +437,19 @@ class GhostfolioAgent:
         try:
             # Time the LLM + tool execution
             llm_start_time = time.time()
-            result = await self.graph.ainvoke(inputs, config)
+            clarify = needs_account(message)
+            if clarify:
+                # An unresolved account must never trigger a portfolio read. Keep
+                # the normal live model call but exclude tools and prior balances.
+                draft = await self.llm.ainvoke([
+                    SystemMessage(content=SYSTEM_PROMPT), user_message
+                ])
+                result = {"messages": [user_message, AIMessage(
+                    content=draft.content if isinstance(draft.content, str) else "",
+                    response_metadata=draft.response_metadata,
+                )]}
+            else:
+                result = await self.graph.ainvoke(inputs, config)
             llm_end_time = time.time()
 
             # Get LangSmith run ID early so we can attach it to usage log and response
@@ -504,6 +519,11 @@ class GhostfolioAgent:
                             tool_outputs.append(output)
 
             # Run verification
+            clarify = clarify or any(placeholder(c["input"].get("account_id")) for c in tool_calls)
+            if clarify and not self.use_verification:
+                response_text = QUESTION
+                if last_ai_message is not None:
+                    last_ai_message.content = response_text
             verification_report = None
             draft_passed = None
             verification_start_time = time.time()
@@ -531,7 +551,7 @@ class GhostfolioAgent:
                 # A model may skip the lookup on a follow-up. Retrieve current
                 # evidence for a direct, unscoped quantity request only. Never
                 # give the model's remembered number a pass based on old history.
-                if not tool_calls and not has_risky_intent and not context:
+                if not clarify and not tool_calls and not has_risky_intent and not context:
                     symbol = _unscoped_quantity_request(message, messages[:-1])
                     if symbol and "portfolio_analysis" in self.tool_map:
                         result, corrected = await _lookup_quantity(
@@ -547,7 +567,7 @@ class GhostfolioAgent:
                             if checked.passed:
                                 response_text = corrected
                                 verification_report = checked
-                if not draft_passed:
+                if not draft_passed and not clarify:
                     partial = supported_partial(tool_outputs, message)
                     if partial:
                         revised = await self.verification.verify(
@@ -557,7 +577,12 @@ class GhostfolioAgent:
                         if revised.passed:
                             response_text = partial
                             verification_report = revised
-                if not verification_report.passed and (
+                if clarify and (not safe_question(response_text) or not draft_passed):
+                    response_text = QUESTION
+                    verification_report = await self.verification.verify(
+                        response=QUESTION, tool_outputs=[], query=message, response_data=None
+                    )
+                if not clarify and not verification_report.passed and (
                     tool_calls
                     or re.search(r"\d", response_text)
                     or verification_report.escalation.triggers
@@ -567,7 +592,7 @@ class GhostfolioAgent:
                         "Please check the requested account, symbol or date and try again."
                     )
                 if (
-                    not verification_report.passed and not tool_calls
+                    not clarify and not verification_report.passed and not tool_calls
                     and re.search(r"\b(?:suggestions?|recommendations?|advice)\b", message, re.I)
                 ):
                     response_text = (

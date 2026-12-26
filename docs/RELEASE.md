@@ -1,6 +1,12 @@
-# Ghostfolio Agent 0.2.0 RC2
+# Ghostfolio Agent 0.2.0 RC3
 
-## What was tested
+## What changed in RC3
+
+An unresolved account request uses a tool-free model turn. The app accepts a request for clarification and replaces a speculative answer with a direct question. Placeholder account IDs are rejected before provider access. An omitted optional filter remains valid for whole-portfolio requests. Tests distinguish a real empty account from an unknown one.
+
+The second grader version evaluates stale-price explanations, optional holding amounts, share-count formatting and whether a clarification includes an unsupported claim. Historical studies retain their original scorer and answer records.
+
+## Earlier RC2 tests
 
 The [RC2 live study](evaluations/rc2-live/REPORT.md) evaluated the published ZIP with six repeats of 40 synthetic scenarios. The automatic grader matched 226/240 attempts. The first three repeats matched 112/120 and the second three matched 114/120. The [interactive report](https://tanner-eischen.github.io/assets/downloads/ghostfolio-rc2-live.html) shows individual answers and where the app corrected a draft.
 
@@ -75,6 +81,6 @@ For the full proposed design, replace `--limit 4` with `--repeats 3`. Review fai
 
 ## Distribution and recovery
 
-The source package excludes runtime reports, personal data, local model files and Git metadata. Run `python scripts/package_release.py dist/ghostfolio-agent-0.2.0-rc.2.zip` from a reviewed checkout to create the ZIP and its SHA-256 checksum. The optional environment file requires Compose 2.24 or later.
+The source package excludes runtime reports, personal data, local model files and Git metadata. Run `python scripts/package_release.py dist/ghostfolio-agent-0.2.0-rc.3.zip` from a reviewed checkout to create the ZIP and its SHA-256 checksum. The optional environment file requires Compose 2.24 or later.
 
 The [interactive case study](https://tanner-eischen.github.io/case-studies/ghostfolio-agent.html) replays all four RC2 decisions and links to the live study and its limitations. The downloadable archive includes the React Router 7.18.8 lockfile update. Verify its checksum before comparing it with another build. For a rollback, keep the download, checksum, and recorded checker decisions together.
