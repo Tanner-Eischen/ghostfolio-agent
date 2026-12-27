@@ -76,6 +76,7 @@ settings = get_settings()
 
 # Global agent instance
 _agent: GhostfolioAgent | None = None
+_members: dict[str, GhostfolioAgent] = {}
 
 # Performance metrics (in-memory, reset on restart)
 _chat_request_count: int = 0
@@ -85,6 +86,7 @@ _latency_samples: deque = deque(maxlen=100)
 def clear_agent() -> None:
     """Clear the agent singleton so next get_agent() reinitializes (e.g. after model change)."""
     global _agent
+    _members.clear()
     _agent = None
 
 
@@ -98,6 +100,15 @@ def get_agent() -> GhostfolioAgent:
     global _agent
     store = get_agent_config_store()
     model = store.get("model", "gpt-4o-mini")
+    current=get_settings()
+    if current.workspace_id is not None:
+        import hashlib
+        workspace=hashlib.sha256(repr((current.workspace_id,current.api_access_token,
+            current.ghostfolio_api_url,current.ghostfolio_access_token,model)).encode()).hexdigest()
+        if workspace not in _members:
+            _members[workspace]=GhostfolioAgent(model=model,temperature=0.0,use_verification=True,
+                                               verification_config={}, enable_tracing=False)
+        return _members[workspace]
     if _agent is None or getattr(_agent.llm, "model_name", getattr(_agent.llm, "model", None)) != model:
         if _agent is not None:
             logger.info("Reinitializing agent with model=%s", model)
@@ -129,7 +140,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Ghostfolio Agent API",
     description="AI-powered portfolio assistant for Ghostfolio",
-    version="0.2.0rc3",
+    version="0.2.0rc4",
     lifespan=lifespan,
     docs_url="/docs",
     redoc_url="/redoc",
@@ -160,7 +171,10 @@ async def public_example(case_id: str):
 @app.get("/setup", tags=["System"])
 async def owner_setup():
     config = get_settings()
-    return {"sample": config.use_mock_data, "model": config.model_ready}
+    info={"sample":config.use_mock_data,"model":config.model_ready}
+    if config.workspace_id is not None:
+        info["member"]=True
+    return info
 
 
 @app.post("/ghostfolio/check", tags=["System"])
@@ -206,6 +220,9 @@ class ChatResponse(BaseModel):
     tool_calls: list[ChatToolCall] = Field(default_factory=list, description="Tools invoked")
     tool_outputs: list[Any] = Field(default_factory=list, description="Tool execution results")
     session_id: str = Field(..., description="Session ID for follow-up queries")
+    execution: dict[str, Any] = Field(default_factory=dict)
+    answer_format: str = "text"
+    evidence_refs: list[dict[str, Any]] = Field(default_factory=list)
     draft_verification_passed: bool | None = None
     verification_passed: bool = Field(default=True, description="Whether verification passed")
     requires_escalation: bool = Field(default=False, description="Whether human review recommended")
@@ -305,7 +322,7 @@ async def health_check() -> HealthResponse:
 
     return HealthResponse(
         status="healthy",
-        version="0.2.0rc3",
+        version="0.2.0rc4",
         environment=settings.environment,
         agent_ready=agent_ready,
         dependencies={},
@@ -317,7 +334,7 @@ async def root() -> dict[str, str]:
     """Root endpoint with API info."""
     return {
         "name": "Ghostfolio Agent API",
-        "version": "0.2.0rc3",
+        "version": "0.2.0rc4",
         "docs": "/docs",
         "health": "/health",
         "metrics": "/metrics",
@@ -336,6 +353,7 @@ async def get_metrics() -> dict[str, Any]:
     out = {
         "chat_request_count": _chat_request_count,
         "latency_sample_count": len(samples),
+        "model_service": _agent.guard.metrics() if _agent and hasattr(_agent,"guard") else None,
     }
     if samples:
         sorted_ms = sorted(samples)
@@ -398,13 +416,13 @@ async def chat(request: ChatRequest) -> ChatResponse:
     try:
         agent = get_agent()
         context = {}
-        if request.repo_id:
+        if request.repo_id and get_settings().workspace_id is None:
             context["repo_id"] = request.repo_id
 
         result = await agent.chat_with_context(
             message=request.message,
             session_id=session_id,
-            user_id=request.user_id,
+            user_id=get_settings().workspace_id or request.user_id,
             context=context if context else None,
         )
 
@@ -426,6 +444,9 @@ async def chat(request: ChatRequest) -> ChatResponse:
             session_id=result["session_id"],
             verification_passed=result["verification_passed"],
             draft_verification_passed=result.get("draft_verification_passed"),
+            execution=result.get("execution",{}),
+            answer_format=result.get("answer_format","text"),
+            evidence_refs=result.get("evidence_refs",[]),
             requires_escalation=result["requires_escalation"],
             escalation_triggers=result.get("escalation_triggers", []),
             processing_time_ms=result["metadata"].get("processing_time_ms", 0),
@@ -566,7 +587,7 @@ async def get_session_history(session_id: str) -> SessionHistoryResponse:
         entry = {"role": role, "content": content}
         if role == "assistant":
             verification = (getattr(msg, "response_metadata", {}) or {}).get("ghostfolio", {})
-            for key in ("confidence", "confidence_level", "verification_passed", "draft_verification_passed",
+            for key in ("confidence", "confidence_level", "verification_passed", "draft_verification_passed", "answer_format", "evidence_refs", "execution",
                         "requires_escalation", "escalation_triggers", "run_id", "tool_calls"):
                 if key in verification:
                     entry[key] = verification[key]

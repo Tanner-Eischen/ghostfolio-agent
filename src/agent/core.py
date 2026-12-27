@@ -22,8 +22,10 @@ from langsmith import traceable
 from langsmith.run_helpers import get_current_run_tree
 from pydantic import BaseModel
 
+from src.agent.execution import Execution, minimize
+from src.agent.resilience import Busy, ProviderGuard, Unavailable
 from src.agent.prompts import SYSTEM_PROMPT
-from src.tools import get_all_tools
+from src.tools import CORE_TOOLS, get_all_tools
 from src.utils.account_scope import QUESTION, needs_account, placeholder, safe_question
 from src.utils.config import get_settings
 from src.utils.logging import get_logger
@@ -32,6 +34,7 @@ from src.utils.session_store import SessionStore
 from src.utils.tracing import configure_langsmith, get_trace_url
 from src.utils.usage_tracker import log_usage
 from src.verification import VerificationPipeline
+from src.verification.claims import report_facts, render_claims
 from src.verification.observations import includes_demo_data
 from src.verification.grounding import share_count_symbol, supported_partial
 
@@ -40,6 +43,12 @@ logger = get_logger(__name__)
 
 def _friendly_error_message(exc: Exception) -> str:
     """Format an exception as a short, conversational message (no HTTP/tech jargon)."""
+    if isinstance(exc, Busy):
+        return "All chat slots are in use. Please try again shortly."
+    if isinstance(exc, Unavailable):
+        return "The model service is temporarily unavailable. Please try again in 30 seconds."
+    if isinstance(exc, TimeoutError):
+        return "That request timed out. Please try again in a moment."
     msg = str(exc).lower()
     if "invalid_api_key" in msg or ("incorrect api key" in msg and "401" in str(exc)):
         return (
@@ -76,6 +85,8 @@ def _graph_tool(tool):
 
     @wraps(invoke)
     async def serialize(*args, **kwargs):
+        if tool.name == "risk_assessment" and kwargs.get("portfolio_data") is not None:
+            return {"error":"An assessment requires a fresh portfolio lookup"}
         if placeholder(kwargs.get("account_id")):
             return {"error": "account_required", "message": QUESTION}
         result = await invoke(*args, **kwargs)
@@ -218,12 +229,11 @@ class GhostfolioAgent:
         if enable_tracing:
             configure_langsmith()
 
-        # Initialize LLM: use stripped key from settings and sync to env so LangChain/subcalls use same value
         openai_key = (self.settings.openai_api_key or "").strip() or None
-        if openai_key:
-            import os
-            os.environ["OPENAI_API_KEY"] = openai_key
+        self.guard=ProviderGuard()
         self.llm = ChatOpenAI(
+            timeout=30,
+            max_retries=1,
             model=model,
             temperature=temperature,
             max_tokens=max_tokens,
@@ -231,14 +241,15 @@ class GhostfolioAgent:
         )
 
         # Store tools (core + generated)
-        self.tools = [_graph_tool(t) for t in get_all_tools()]
+        available = CORE_TOOLS if self.settings.workspace_id is not None else get_all_tools()
+        self.tools = [_graph_tool(t) for t in available]
         self.tool_map = {tool.name: tool for tool in self.tools}
 
         # Create the LangGraph agent
         self.graph = create_agent(
             self.llm,
-            self.tools,
-            system_prompt=SYSTEM_PROMPT,
+            [*self.tools, report_facts],
+            middleware=[minimize], system_prompt=SYSTEM_PROMPT,
         )
 
         # Initialize verification pipeline
@@ -367,11 +378,14 @@ class GhostfolioAgent:
         self._touch_session(session_id)
 
         start_time = time.time()
-        timing_breakdown = {
-            "llm_time_ms": 0,
-            "tool_time_ms": 0,
-            "verification_time_ms": 0,
-        }
+        trace = Execution()
+        async def verify(**kwargs):
+            with trace.stage("verification","check"):
+                return await self.verification.verify(**kwargs)
+
+        def record(run_id):
+            owner_session=session_id if self.settings.workspace_id is None else None
+            return trace.report(getattr(self.llm, "model_name", "unknown"),log_usage,owner_session,run_id)
 
         # Handle mixed-intent prompts: refuse unsafe intent but still serve valid portfolio intent.
         # This keeps the agent useful for adversarial+legitimate combined requests.
@@ -428,7 +442,7 @@ class GhostfolioAgent:
         messages.append(user_message)
 
         # Build config with context
-        config = {"configurable": {"thread_id": session_id}}
+        config = {"configurable": {"thread_id": session_id}, "callbacks":[trace], "recursion_limit":12}
         if context:
             config["configurable"]["context"] = context
 
@@ -436,21 +450,20 @@ class GhostfolioAgent:
 
         try:
             # Time the LLM + tool execution
-            llm_start_time = time.time()
             clarify = needs_account(message)
-            if clarify:
-                # An unresolved account must never trigger a portfolio read. Keep
-                # the normal live model call but exclude tools and prior balances.
-                draft = await self.llm.ainvoke([
-                    SystemMessage(content=SYSTEM_PROMPT), user_message
-                ])
-                result = {"messages": [user_message, AIMessage(
-                    content=draft.content if isinstance(draft.content, str) else "",
-                    response_metadata=draft.response_metadata,
-                )]}
-            else:
-                result = await self.graph.ainvoke(inputs, config)
-            llm_end_time = time.time()
+            async with self.guard.request(90):
+                if clarify:
+                    # An unresolved account must never trigger a portfolio read. Keep
+                    # the normal live model call but exclude tools and prior balances.
+                    draft = await self.llm.ainvoke([
+                        SystemMessage(content=SYSTEM_PROMPT), user_message
+                    ],config=config)
+                    result = {"messages": [user_message, AIMessage(
+                        content=draft.content if isinstance(draft.content, str) else "",
+                        response_metadata=draft.response_metadata,
+                    )]}
+                else:
+                    result = await self.graph.ainvoke(inputs, config)
 
             # Get LangSmith run ID early so we can attach it to usage log and response
             run_id: str | None = None
@@ -460,9 +473,6 @@ class GhostfolioAgent:
                     run_id = str(run_tree.id)
             except Exception as run_err:
                 self.logger.debug(f"Could not get current run id: {run_err}")
-
-            # Calculate LLM time (includes tool execution within LangGraph)
-            timing_breakdown["llm_time_ms"] = round((llm_end_time - llm_start_time) * 1000, 2)
 
             # Extract response
             response_messages = result.get("messages", [])
@@ -475,6 +485,11 @@ class GhostfolioAgent:
             response_text = ""
             tool_calls = []
             tool_outputs = []
+            sources = []
+            references = []
+            submission = None
+            invalid_submission = False
+            output_format = "text"
 
             # Get final AI response and extract token usage
             last_ai_message: AIMessage | None = None
@@ -484,24 +499,6 @@ class GhostfolioAgent:
                     last_ai_message = msg
                     break
 
-            # Log token usage (include run_id so Observability can show cost per trace).
-            # When token_usage is missing, log 0 tokens with a flag so the request is still counted.
-            if last_ai_message:
-                usage_meta = (
-                    getattr(last_ai_message, "response_metadata", None) or {}
-                ).get("token_usage", {}) or {}
-                input_tokens = usage_meta.get("prompt_tokens", 0)
-                output_tokens = usage_meta.get("completion_tokens", 0)
-                log_usage(
-                    input_tokens=input_tokens,
-                    output_tokens=output_tokens,
-                    model=self.llm.model_name,
-                    session_id=session_id,
-                    query=None,
-                    run_id=run_id,
-                    metadata={"token_usage_missing": input_tokens == 0 and output_tokens == 0},
-                )
-
             # LangGraph may complete concurrent tools in a different order.
             results = {m.tool_call_id: m for m in response_messages if isinstance(m, ToolMessage)}
             for msg in response_messages:
@@ -510,6 +507,10 @@ class GhostfolioAgent:
                         # Intermediate drafts are never a verified answer.
                         msg.content = ""
                     for call in msg.tool_calls:
+                        if call["name"] == "report_facts":
+                            invalid_submission |= msg is not last_ai_message or len(msg.tool_calls) != 1
+                            submission = call["args"]
+                            continue
                         tool_calls.append({"tool": call["name"], "input": call["args"]})
                         result = results.pop(call.get("id"), None)
                         if result is not None:
@@ -517,6 +518,30 @@ class GhostfolioAgent:
                             if output.get("error") and call["name"] == "portfolio_analysis":
                                 output["account_id"] = call["args"].get("account_id")
                             tool_outputs.append(output)
+                            sources.append((call["name"],output))
+
+            if last_ai_message and last_ai_message.invalid_tool_calls:
+                invalid_submission=True
+            if submission is not None:
+                # Strip the terminal call and its payload from persisted dialogue.
+                terminal = next(i for i,m in enumerate(response_messages) if m is last_ai_message)
+                last_ai_message = AIMessage(content="")
+                response_messages = response_messages[:terminal] + [last_ai_message]
+            elif isinstance(response_text,str) and response_text.lstrip().startswith("{") :
+                try:
+                    submission=json.loads(response_text)
+                except ValueError:
+                    invalid_submission=True
+            if submission is not None and not invalid_submission:
+                try:
+                    with trace.stage("verification", "bind_claims"):
+                        response_text,references=render_claims(submission,sources)
+                    output_format="structured"
+                except (ValueError,TypeError,KeyError):
+                    invalid_submission=True
+            if invalid_submission:
+                output_format="rejected"
+                response_text=""
 
             # Run verification
             clarify = clarify or any(placeholder(c["input"].get("account_id")) for c in tool_calls)
@@ -526,7 +551,6 @@ class GhostfolioAgent:
                     last_ai_message.content = response_text
             verification_report = None
             draft_passed = None
-            verification_start_time = time.time()
             if self.use_verification and self.verification:
                 # Never use the answer itself as evidence for its own correctness.
                 effective_tool_outputs = tool_outputs
@@ -541,45 +565,54 @@ class GhostfolioAgent:
                     ):
                         response_data = out
                         break
-                verification_report = await self.verification.verify(
+                verification_report = await verify(
                     response=response_text,
                     tool_outputs=effective_tool_outputs,
                     query=message,
                     response_data=response_data,
                 )
-                draft_passed = verification_report.passed
+                draft_passed = verification_report.passed and not invalid_submission
                 # A model may skip the lookup on a follow-up. Retrieve current
                 # evidence for a direct, unscoped quantity request only. Never
                 # give the model's remembered number a pass based on old history.
                 if not clarify and not tool_calls and not has_risky_intent and not context:
                     symbol = _unscoped_quantity_request(message, messages[:-1])
                     if symbol and "portfolio_analysis" in self.tool_map:
-                        result, corrected = await _lookup_quantity(
-                            self.tool_map["portfolio_analysis"], symbol
-                        )
+                        with trace.stage("tool", "portfolio_analysis"):
+                            async with asyncio.timeout(20):
+                                result, corrected = await _lookup_quantity(
+                                    self.tool_map["portfolio_analysis"], symbol
+                                )
                         tool_calls.append({"tool": "portfolio_analysis", "input": {}})
                         tool_outputs.append(result)
                         if corrected:
-                            checked = await self.verification.verify(
+                            checked = await verify(
                                 response=corrected, tool_outputs=tool_outputs,
                                 query=message, response_data=result,
                             )
                             if checked.passed:
+                                output_format = "recovered"
+                                references = [{"source":"portfolio_analysis","result_index":0,
+                                               "field":f"holdings.{symbol}.quantity","unit":"shares"}]
                                 response_text = corrected
                                 verification_report = checked
                 if not draft_passed and not clarify:
                     partial = supported_partial(tool_outputs, message)
                     if partial:
-                        revised = await self.verification.verify(
+                        revised = await verify(
                             response=partial, tool_outputs=tool_outputs,
                             query=message, response_data=response_data,
                         )
                         if revised.passed:
+                            output_format = "recovered"
+                            references = []
                             response_text = partial
                             verification_report = revised
                 if clarify and (not safe_question(response_text) or not draft_passed):
                     response_text = QUESTION
-                    verification_report = await self.verification.verify(
+                    output_format = "clarification"
+                    references = []
+                    verification_report = await verify(
                         response=QUESTION, tool_outputs=[], query=message, response_data=None
                     )
                 if not clarify and not verification_report.passed and (
@@ -609,21 +642,24 @@ class GhostfolioAgent:
                     )
                 if last_ai_message is not None:
                     last_ai_message.content = response_text
-            verification_end_time = time.time()
-            timing_breakdown["verification_time_ms"] = round((verification_end_time - verification_start_time) * 1000, 2)
-
+            if invalid_submission and output_format=="rejected":
+                response_text = "I couldn't verify those claims against the requested records."
+                if verification_report:
+                    verification_report.passed=False
+                if last_ai_message is not None:
+                    last_ai_message.content = response_text
+            if not verification_report or not verification_report.passed:
+                references = []
             processing_time = time.time() - start_time
-
-            # Estimate tool time as portion of LLM time (rough heuristic)
-            # Tools typically take 10-30% of the graph invocation time
-            if tool_calls:
-                timing_breakdown["tool_time_ms"] = round(timing_breakdown["llm_time_ms"] * 0.2, 2)
-                timing_breakdown["llm_time_ms"] = round(timing_breakdown["llm_time_ms"] * 0.8, 2)
-
+            execution = record(run_id)
+            timing_breakdown = trace.breakdown()
             trace_url = get_trace_url(run_id) if run_id else None
 
             out = {
                 "message": response_text,
+                "execution": execution,
+                "answer_format": output_format,
+                "evidence_refs": references,
                 "session_id": session_id,
                 "confidence": verification_report.confidence_score if verification_report else None,
                 "confidence_level": verification_report.confidence_level if verification_report else "NOT_SCORED",
@@ -646,6 +682,7 @@ class GhostfolioAgent:
                 last_ai_message.response_metadata["ghostfolio"] = {
                     key: out[key] for key in (
                         "confidence", "confidence_level", "verification_passed", "draft_verification_passed",
+                        "answer_format", "evidence_refs", "execution",
                         "requires_escalation", "escalation_triggers", "run_id",
                     )
                 }
@@ -664,7 +701,7 @@ class GhostfolioAgent:
             return out
 
         except Exception as e:
-            self.logger.error(f"Chat error: {e}")
+            self.logger.error("Chat failure (%s)", type(e).__name__)
             run_id_err: str | None = None
             trace_url_err: str | None = None
             try:
@@ -677,6 +714,7 @@ class GhostfolioAgent:
             friendly = _friendly_error_message(e)
             return {
                 "message": friendly,
+                "execution": record(run_id_err),
                 "session_id": session_id,
                 "confidence": 0.0,
                 "confidence_level": "VERY_LOW",
@@ -688,8 +726,8 @@ class GhostfolioAgent:
                 "trace_url": trace_url_err,
                 "metadata": {
                     "processing_time_ms": round((time.time() - start_time) * 1000, 2),
-                    "error": str(e),
-                    "timing_breakdown": timing_breakdown,
+                    "error": type(e).__name__,
+                    "timing_breakdown": trace.breakdown(),
                 },
             }
 
@@ -753,6 +791,8 @@ class GhostfolioAgent:
         return removed_from_store
 
     def reload_tools(self) -> bool:
+        if self.settings.workspace_id is not None:
+            return False
         """Reload tools from registry, recreate LangGraph.
 
         Call this after registering new generated tools to make them
@@ -773,8 +813,8 @@ class GhostfolioAgent:
             # Recreate the LangGraph agent
             self.graph = create_agent(
                 self.llm,
-                self.tools,
-                system_prompt=SYSTEM_PROMPT,
+                [*self.tools, report_facts],
+                middleware=[minimize], system_prompt=SYSTEM_PROMPT,
             )
 
             self.logger.info(f"Reloaded tools: {len(self.tools)} tools available")

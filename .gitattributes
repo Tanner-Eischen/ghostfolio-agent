@@ -13,3 +13,9 @@
 /evals/results export-ignore
 /ghostfolio-local export-ignore
 /frontend/public/vite.svg export-ignore
+
+/evals/panels/*.json text eol=lf
+/frontend/public/agent-lab.html text eol=lf
+/evals/*compare*.py text eol=lf
+/evals/score_models.py text eol=lf
+/evals/application/fixtures.py text eol=lf

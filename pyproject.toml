@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ghostfolio-agent"
-version = "0.2.0rc3"
+version = "0.2.0rc4"
 description = "AI-powered portfolio assistant for Ghostfolio - Analyze, categorize, and assess risk with natural language"
 readme = "README.md"
 license = "MIT"

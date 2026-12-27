@@ -1,10 +1,11 @@
 """Configuration management using Pydantic Settings."""
 
 from functools import lru_cache
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Resolve .env relative to project root (directory containing src/), not CWD.
@@ -32,6 +33,13 @@ def _read_env_key(key: str) -> str:
     return ""
 
 
+class Workspace(BaseModel):
+    model_config=ConfigDict(extra="forbid",hide_input_in_errors=True)
+    access_token:str=Field(min_length=32,repr=False,pattern=r"^\S+$")
+    ghostfolio_token:str=Field(min_length=1,repr=False,pattern=r"^\S+$")
+    base_currency:str|None=Field(default=None,pattern=r"^[A-Z]{3}$")
+
+
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
@@ -40,6 +48,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     @model_validator(mode="before")
@@ -115,6 +124,24 @@ class Settings(BaseSettings):
     repo_name: str = Field(default="", description="Repository name (e.g., user/repo)")
     repo_branch: str = Field(default="", description="Current branch name")
 
+    workspace_users:dict[str,Workspace]=Field(default_factory=dict,repr=False,max_length=32)
+    workspace_id: str | None = None
+
+    @model_validator(mode="after")
+    def separate_users(self):
+        if self.workspace_id is not None:
+            raise ValueError("Workspace identity is assigned by the access middleware")
+        if self.workspace_users:
+            if not self.api_access_token:
+                raise ValueError("Set a distinct owner token first")
+            used={self.api_access_token,self.ghostfolio_access_token}
+            for entry in self.workspace_users.values():
+                for secret in (entry.access_token,entry.ghostfolio_token):
+                    if secret in used:
+                        raise ValueError("Provide distinct tokens for each user and service")
+                    used.add(secret)
+        return self
+
     # Security
     api_access_token: str = Field(default="", repr=False, description="Single-owner API bearer token")
     repo_allowed_roots: str = Field(default="", description="Comma-separated permitted local repository roots")
@@ -161,6 +188,15 @@ class Settings(BaseSettings):
 
 
 @lru_cache
-def get_settings() -> Settings:
+def server_settings() -> Settings:
     """Get cached settings instance."""
     return Settings()
+
+current_workspace: ContextVar[Settings | None]=ContextVar("current_workspace",default=None)
+
+
+def get_settings()->Settings:
+    return current_workspace.get() or server_settings()
+
+
+get_settings.cache_clear=server_settings.cache_clear

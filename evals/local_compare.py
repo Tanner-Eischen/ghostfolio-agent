@@ -218,6 +218,14 @@ async def worker(args, temp, *, adapter=None):
                 "calls": engine.calls,
             }
             try:
+                if hasattr(engine, "alone"):
+                    try:
+                        row["alone"] = await engine.alone(task["questions"][0])
+                    except Exception as exc:
+                        row["alone"] = {"error": type(exc).__name__, "calls": engine.calls}
+                    engine.calls = row["calls"]
+                    engine.last_message = {}
+                    start = time.monotonic()
                 llm = (
                     ScriptedChat(action="portfolio_analysis", metric="total")
                     if task.get("script")
@@ -252,6 +260,16 @@ async def worker(args, temp, *, adapter=None):
                                 "/chat", json={"session_id": session, "message": query}
                             )
                             data = r.raise_for_status().json()
+                            if hasattr(engine, "alone"):
+                                row["trace"] = data.get("execution", {})
+                                row["format"] = data.get("answer_format")
+                                row["refs"] = data.get("evidence_refs", [])
+                                message = engine.last_message
+                                row["proposal"] = message.get("content") or ""
+                                for submitted in message.get("tool_calls") or []:
+                                    if submitted["function"]["name"] == "report_facts":
+                                        row["proposal"] = submitted["function"]["arguments"]
+                                row["rejected"] = data.get("draft_verification_passed") is False
                             if adapter is not None and "Agent error" in data.get("escalation_triggers", []):
                                 row["error"] = "AgentError"
                             saved = (
