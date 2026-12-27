@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Inspect how Ghostfolio Agent checks tool evidence, rejects a guess and recovers a verified financial answer.">
+<title>Execution lab · Ghostfolio Agent</title>
+<style>__STYLE__</style></head>
+<body>
+<main>
+<header><strong><span class="logo" aria-hidden="true">__MARK__</span> Ghostfolio Agent</strong><span class="flag">Recorded · Synthetic accounts</span></header>
+<div id="trace" class="intro"><p class="kicker">Execution lab</p><h1>How did it get that answer?</h1><p>Follow a question from the first model draft to the saved reply. The examples are recordings, so exploring them sends no data to a model.</p></div>
+<div class="modes" id="models" role="group" aria-label="View recordings">
+<button id="showTrace" type="button" aria-controls="execution" aria-pressed="true">Follow one answer</button>
+<button id="showCompare" type="button" aria-controls="compare" aria-pressed="false">Compare three models</button>
+</div>
+<section id="execution" aria-label="Execution viewer">
+<label class="label" for="example">Recorded conversation</label>
+<select id="example"></select>
+<div class="question"><small id="previous"></small><h2 id="query"></h2></div>
+<div class="steps" id="steps" role="group" aria-label="Execution stages"></div>
+<article id="stage" class="panel" aria-live="polite"></article>
+<div class="pair">
+ <article class="panel draft"><h3>Model draft</h3><p id="draft"></p></article>
+ <article class="panel final"><h3>Displayed answer</h3><p id="final"></p></article>
+</div>
+<div class="stats" id="stats"></div>
+<details><summary>Model calls and token counts</summary><pre id="usage"></pre></details>
+<details><summary>Tool inputs and evidence for this turn</summary><pre id="evidence"></pre></details>
+<p id="provenance" class="note"></p>
+</section>
+<section id="compare" aria-label="Compare models" hidden>
+<div class="filters">
+<label class="label" for="panelGroup">Evaluation set<select id="panelGroup"><option value="heldout">Held out · 16 cases</option><option value="controls">Controls · 6 cases</option><option value="recheck">After scope fix · 3 cases</option></select></label>
+<label class="label" for="task">Question<select id="task"></select></label>
+</div>
+<div class="question"><small id="topic"></small><h2 id="prompt"></h2></div>
+<div class="modes" id="views" role="group" aria-label="Answer stage"></div>
+<p class="note" id="viewNote"></p>
+<div id="answers" aria-live="polite"></div>
+<details><summary>Answer key and review scope</summary><pre id="expected"></pre></details>
+<h2 class="summary-heading" id="groupTotal">Results</h2>
+<p class="note" id="scoreNote"></p>
+<div id="totals"></div>
+<p class="note">Each row counts one attempt per question. A pass requires the exact requested facts and units or the expected clarification or abstention. A final answer must also pass verification and match saved history. Flagged answers include incorrect or extra claims. For example, Qwen3 gave the correct brokerage balance but added the share count when asked for the balance alone. The automatic key can also miss valid phrasing. The samples are too small to rank the models reliably.</p>
+<a href="https://github.com/Tanner-Eischen/ghostfolio-agent/tree/main/docs/evaluations/rc4">Read the method and download the records</a>
+</section>
+<noscript>In the recorded follow-up, the model guessed one MSFT share. The portfolio lookup returned three shares. Enable JavaScript to inspect the recordings.</noscript>
+<footer><a href="https://github.com/Tanner-Eischen/ghostfolio-agent">Code and setup</a><a href="https://tanner-eischen.github.io/case-studies/ghostfolio-agent.html">Case study</a></footer>
+</main>
+<script id="records" type="application/json">__RECORDS__</script><script>__SCRIPT__</script>
+</body></html>

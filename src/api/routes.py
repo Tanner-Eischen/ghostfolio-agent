@@ -100,16 +100,34 @@ def get_agent() -> GhostfolioAgent:
     global _agent
     store = get_agent_config_store()
     model = store.get("model", "gpt-4o-mini")
-    current=get_settings()
+    current = get_settings()
     if current.workspace_id is not None:
         import hashlib
-        workspace=hashlib.sha256(repr((current.workspace_id,current.api_access_token,
-            current.ghostfolio_api_url,current.ghostfolio_access_token,model)).encode()).hexdigest()
+
+        workspace = hashlib.sha256(
+            repr(
+                (
+                    current.workspace_id,
+                    current.api_access_token,
+                    current.ghostfolio_api_url,
+                    current.ghostfolio_access_token,
+                    model,
+                )
+            ).encode()
+        ).hexdigest()
         if workspace not in _members:
-            _members[workspace]=GhostfolioAgent(model=model,temperature=0.0,use_verification=True,
-                                               verification_config={}, enable_tracing=False)
+            _members[workspace] = GhostfolioAgent(
+                model=model,
+                temperature=0.0,
+                use_verification=True,
+                verification_config={},
+                enable_tracing=False,
+            )
         return _members[workspace]
-    if _agent is None or getattr(_agent.llm, "model_name", getattr(_agent.llm, "model", None)) != model:
+    if (
+        _agent is None
+        or getattr(_agent.llm, "model_name", getattr(_agent.llm, "model", None)) != model
+    ):
         if _agent is not None:
             logger.info("Reinitializing agent with model=%s", model)
         _agent = None
@@ -455,7 +473,7 @@ async def chat(request: ChatRequest) -> ChatResponse:
         )
 
     except Exception as e:
-        logger.exception("Chat error: %s", e)
+        logger.error("Chat failure (%s)", type(e).__name__)
         friendly = _chat_fallback_message(e)
         return ChatResponse(
             response=friendly,

@@ -22,11 +22,13 @@ else:
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ("koboldcpp/Qwen4-35B-A3B", "koboldcpp/Llama-3.2-3B-Instruct", "koboldcpp/Qwen3-8B")
-PANELS = ("controls", "heldout")
+PANELS = ("controls", "heldout", "recheck")
 FOLDER = ROOT / "evals/panels"
 
 
 def read_cases(panel):
+    if panel == "recheck":
+        return [c for c in read_cases("controls") if c["id"] in {"scope", "total", "shares"}]
     records = json.loads((FOLDER / (panel + ".json")).read_bytes())
     if len({c["id"] for c in records}) != len(records) or any(
         len(c["questions"]) != 1 for c in records
@@ -135,7 +137,7 @@ def manifest(panel, tasks, repeats):
                 ROOT / "evals/cloud_compare.py",
                 ROOT / "evals/application/fixtures.py",
                 ROOT / "evals/score_models.py",
-                FOLDER / (panel + ".json"),
+                FOLDER / (("controls" if panel == "recheck" else panel) + ".json"),
             ]
         },
     }
@@ -187,9 +189,10 @@ def run(directory, panel, repeats):
             job for job in dispatch(tasks, repeats) if (job[0], job[1], job[2]["id"]) not in seen
         ]
         with path.open("a", encoding="utf-8") as out, ThreadPoolExecutor(max_workers=2) as pool:
+            width = 1 if panel == "recheck" else 2
             pending = {}
             while todo or pending:
-                while todo and len(pending) < 2:
+                while todo and len(pending) < width:
                     index = next(
                         (i for i, job in enumerate(todo) if job[1] not in pending.values()), None
                     )

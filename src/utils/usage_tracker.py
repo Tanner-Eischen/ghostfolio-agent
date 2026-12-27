@@ -74,8 +74,10 @@ def _load_usage_log() -> list[dict[str, Any]]:
 
 def _save_usage_log(log: list[dict[str, Any]]) -> None:
     """Save usage log to file."""
-    with open(USAGE_LOG_FILE, "w") as f:
+    temp=USAGE_LOG_FILE.with_suffix(".json.tmp")
+    with open(temp,"w",encoding="utf-8") as f:
         json.dump(log, f, indent=2)
+    os.replace(temp, USAGE_LOG_FILE)
 
 
 def calculate_cost(
@@ -162,10 +164,10 @@ def get_cost_by_run_id(run_id: str) -> float | None:
         Cost in USD if found, None otherwise
     """
     log = _load_usage_log()
-    for entry in reversed(log):  # Most recent first
-        if entry.get("run_id") == run_id:
-            return entry.get("cost_usd")
-    return None
+    events = [entry for entry in log if run_id and entry.get("run_id") == run_id]
+    if not events or any((entry.get("metadata") or {}).get("token_usage_missing") for entry in events):
+        return None
+    return round(sum(entry["cost_usd"] for entry in events), 6)
 
 
 def get_usage_stats() -> dict[str, Any]:

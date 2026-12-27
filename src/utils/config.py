@@ -34,10 +34,10 @@ def _read_env_key(key: str) -> str:
 
 
 class Workspace(BaseModel):
-    model_config=ConfigDict(extra="forbid",hide_input_in_errors=True)
-    access_token:str=Field(min_length=32,repr=False,pattern=r"^\S+$")
-    ghostfolio_token:str=Field(min_length=1,repr=False,pattern=r"^\S+$")
-    base_currency:str|None=Field(default=None,pattern=r"^[A-Z]{3}$")
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    access_token: str = Field(min_length=32, repr=False, pattern=r"^\S+$")
+    ghostfolio_token: str = Field(min_length=1, repr=False, pattern=r"^\S+$")
+    base_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
 
 
 class Settings(BaseSettings):
@@ -93,7 +93,9 @@ class Settings(BaseSettings):
     langsmith_endpoint: str = "https://api.smith.langchain.com"
     langsmith_api_key: str = Field(default="", description="LangSmith API key")
     langsmith_project: str = "AgentForge"
-    langsmith_workspace_id: str = Field(default="", description="LangSmith workspace ID for org-scoped keys")
+    langsmith_workspace_id: str = Field(
+        default="", description="LangSmith workspace ID for org-scoped keys"
+    )
 
     # Ghostfolio Configuration
     ghostfolio_base_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
@@ -120,11 +122,13 @@ class Settings(BaseSettings):
     redis_url: str | None = None
 
     # Repository Configuration (for dashboard)
-    repo_url: str = Field(default="", description="Repository URL (e.g., https://github.com/user/repo)")
+    repo_url: str = Field(
+        default="", description="Repository URL (e.g., https://github.com/user/repo)"
+    )
     repo_name: str = Field(default="", description="Repository name (e.g., user/repo)")
     repo_branch: str = Field(default="", description="Current branch name")
 
-    workspace_users:dict[str,Workspace]=Field(default_factory=dict,repr=False,max_length=32)
+    workspace_users: dict[str, Workspace] = Field(default_factory=dict, repr=False, max_length=32)
     workspace_id: str | None = None
 
     @model_validator(mode="after")
@@ -134,17 +138,21 @@ class Settings(BaseSettings):
         if self.workspace_users:
             if not self.api_access_token:
                 raise ValueError("Set a distinct owner token first")
-            used={self.api_access_token,self.ghostfolio_access_token}
+            used = {self.api_access_token, self.ghostfolio_access_token}
             for entry in self.workspace_users.values():
-                for secret in (entry.access_token,entry.ghostfolio_token):
+                for secret in (entry.access_token, entry.ghostfolio_token):
                     if secret in used:
                         raise ValueError("Provide distinct tokens for each user and service")
                     used.add(secret)
         return self
 
     # Security
-    api_access_token: str = Field(default="", repr=False, description="Single-owner API bearer token")
-    repo_allowed_roots: str = Field(default="", description="Comma-separated permitted local repository roots")
+    api_access_token: str = Field(
+        default="", repr=False, description="Single-owner API bearer token"
+    )
+    repo_allowed_roots: str = Field(
+        default="", description="Comma-separated permitted local repository roots"
+    )
     generated_tool_execution_enabled: bool = False
     generated_tool_image: str = "ghostfolio-generated-tools:local"
 
@@ -156,7 +164,9 @@ class Settings(BaseSettings):
             raise ValueError("API_ACCESS_TOKEN must contain at least 32 characters")
         return value
 
-    secret_key: str = Field(default="change-me-in-production", description="Secret key for sessions")
+    secret_key: str = Field(
+        default="change-me-in-production", description="Secret key for sessions"
+    )
     cors_origins: str = Field(
         default="http://localhost:3000,http://localhost:5173,http://localhost:8501",
         description="Comma-separated CORS origins. For Railway, add your frontend URL.",
@@ -192,11 +202,12 @@ def server_settings() -> Settings:
     """Get cached settings instance."""
     return Settings()
 
-current_workspace: ContextVar[Settings | None]=ContextVar("current_workspace",default=None)
+
+current_workspace: ContextVar[Settings | None] = ContextVar("current_workspace", default=None)
 
 
-def get_settings()->Settings:
+def get_settings() -> Settings:
     return current_workspace.get() or server_settings()
 
 
-get_settings.cache_clear=server_settings.cache_clear
+get_settings.cache_clear = server_settings.cache_clear

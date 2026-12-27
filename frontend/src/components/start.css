@@ -61,3 +61,8 @@
   .start table {margin-bottom:.75rem;font-size:.86rem}
   .start .claim-list button {padding:.85rem .7rem;font-size:.9rem}
 }
+
+.start .lab-link {display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-top:1.25rem;padding:1.35rem 1.6rem;border-radius:14px;background:#193532;border:1px solid #41756a;text-decoration:none}
+.start .lab-link span span {display:block;color:var(--muted);font-size:.91rem;margin-top:.18rem}
+.start .lab-link:hover {background:#224942}
+.start .lab-link b {font-size:1.6rem}

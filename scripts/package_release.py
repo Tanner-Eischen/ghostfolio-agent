@@ -59,6 +59,9 @@ def release_files():
             ".key",
             ".pem",
             ".sqlite",
+            ".sqlite3",
+            ".sqlite3-wal",
+            ".sqlite3-shm",
             ".db",
             ".gguf",
             ".log",
@@ -86,7 +89,12 @@ def package(output):
     with zipfile.ZipFile(output) as archive:
         assert archive.testzip() is None
         assert archive.getinfo(prefix + "frontend/public/mark.svg").external_attr >> 16 & 0o004
-        for name in APP_FILES | {"frontend/package-lock.json", "src/verification/demo.py"}:
+        for name in APP_FILES | {
+            "frontend/package-lock.json",
+            "src/verification/demo.py",
+            "frontend/public/agent-lab.html",
+            "docs/evaluations/rc4/records.zip",
+        }:
             assert prefix + name in archive.namelist(), name
         print(len(archive.namelist()), "source files")
     checksum = hashlib.sha256(output.read_bytes()).hexdigest()

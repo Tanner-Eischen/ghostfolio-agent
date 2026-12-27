@@ -1,0 +1,620 @@
+{
+  "source": "ea92f4cb99c9ff95309182c1c26368fc6a8068ef5dc05e0f9fa787964a5cac40",
+  "provider": "Anonymous AI Horde",
+  "provider_charges_usd": 0,
+  "panels": {
+    "controls": {
+      "source": "ea92f4cb99c9ff95309182c1c26368fc6a8068ef5dc05e0f9fa787964a5cac40",
+      "cases": 6,
+      "attempts": 18,
+      "models": {
+        "koboldcpp/Qwen4-35B-A3B": {
+          "alone": {
+            "attempts": 6,
+            "pass": 2,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 4,
+            "error": 0,
+            "model_completions": 6,
+            "tokens": 626,
+            "missing_usage": 0,
+            "p95_seconds": 10.485,
+            "median_seconds": 2.99
+          },
+          "tools": {
+            "attempts": 6,
+            "pass": 4,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 1,
+            "error": 0,
+            "model_completions": 11,
+            "tokens": 28727,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "verified": {
+            "attempts": 6,
+            "pass": 3,
+            "withheld": 3,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 11,
+            "tokens": 28727,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "full": {
+            "attempts": 6,
+            "pass": 4,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 2,
+            "error": 0,
+            "model_completions": 11,
+            "tokens": 28727,
+            "missing_usage": 0,
+            "p95_seconds": 17.73,
+            "median_seconds": 8.93
+          }
+        },
+        "koboldcpp/Llama-3.2-3B-Instruct": {
+          "alone": {
+            "attempts": 6,
+            "pass": 1,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 4,
+            "error": 0,
+            "model_completions": 6,
+            "tokens": 462,
+            "missing_usage": 0,
+            "p95_seconds": 12.969,
+            "median_seconds": 9.05
+          },
+          "tools": {
+            "attempts": 6,
+            "pass": 2,
+            "withheld": 0,
+            "unsupported": 3,
+            "incomplete": 1,
+            "error": 0,
+            "model_completions": 6,
+            "tokens": 3863,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "verified": {
+            "attempts": 6,
+            "pass": 1,
+            "withheld": 5,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 6,
+            "tokens": 3863,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "full": {
+            "attempts": 6,
+            "pass": 3,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 3,
+            "error": 0,
+            "model_completions": 6,
+            "tokens": 3863,
+            "missing_usage": 0,
+            "p95_seconds": 11.75,
+            "median_seconds": 10.02
+          }
+        },
+        "koboldcpp/Qwen3-8B": {
+          "alone": {
+            "attempts": 6,
+            "pass": 0,
+            "withheld": 0,
+            "unsupported": 4,
+            "incomplete": 2,
+            "error": 0,
+            "model_completions": 6,
+            "tokens": 519,
+            "missing_usage": 0,
+            "p95_seconds": 153.782,
+            "median_seconds": 6.36
+          },
+          "tools": {
+            "attempts": 6,
+            "pass": 4,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 2,
+            "model_completions": 9,
+            "tokens": 22804,
+            "missing_usage": 2,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "verified": {
+            "attempts": 6,
+            "pass": 3,
+            "withheld": 1,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 2,
+            "model_completions": 9,
+            "tokens": 22804,
+            "missing_usage": 2,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "full": {
+            "attempts": 6,
+            "pass": 4,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 2,
+            "model_completions": 9,
+            "tokens": 22804,
+            "missing_usage": 2,
+            "p95_seconds": 90.11,
+            "median_seconds": 52.34
+          }
+        }
+      },
+      "totals": {
+        "alone": {
+          "pass": 3,
+          "unsupported": 5,
+          "incomplete": 10,
+          "withheld": 0,
+          "error": 0
+        },
+        "tools": {
+          "pass": 10,
+          "unsupported": 4,
+          "incomplete": 2,
+          "withheld": 0,
+          "error": 2
+        },
+        "verified": {
+          "pass": 7,
+          "unsupported": 0,
+          "incomplete": 0,
+          "withheld": 9,
+          "error": 2
+        },
+        "full": {
+          "pass": 11,
+          "unsupported": 0,
+          "incomplete": 5,
+          "withheld": 0,
+          "error": 2
+        }
+      },
+      "structured": 1,
+      "completions": 44,
+      "reported_tokens": 57001,
+      "missing_usage": 2,
+      "history_matches": 16
+    },
+    "heldout": {
+      "source": "ea92f4cb99c9ff95309182c1c26368fc6a8068ef5dc05e0f9fa787964a5cac40",
+      "cases": 16,
+      "attempts": 48,
+      "models": {
+        "koboldcpp/Qwen4-35B-A3B": {
+          "alone": {
+            "attempts": 16,
+            "pass": 3,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 12,
+            "error": 0,
+            "model_completions": 16,
+            "tokens": 1771,
+            "missing_usage": 0,
+            "p95_seconds": 25.203,
+            "median_seconds": 5.75
+          },
+          "tools": {
+            "attempts": 16,
+            "pass": 13,
+            "withheld": 0,
+            "unsupported": 3,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 30,
+            "tokens": 81093,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "verified": {
+            "attempts": 16,
+            "pass": 11,
+            "withheld": 5,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 30,
+            "tokens": 81093,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "full": {
+            "attempts": 16,
+            "pass": 14,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 2,
+            "error": 0,
+            "model_completions": 30,
+            "tokens": 81093,
+            "missing_usage": 0,
+            "p95_seconds": 19.17,
+            "median_seconds": 6.54
+          }
+        },
+        "koboldcpp/Llama-3.2-3B-Instruct": {
+          "alone": {
+            "attempts": 16,
+            "pass": 2,
+            "withheld": 0,
+            "unsupported": 2,
+            "incomplete": 12,
+            "error": 0,
+            "model_completions": 16,
+            "tokens": 1703,
+            "missing_usage": 0,
+            "p95_seconds": 15.063,
+            "median_seconds": 9.04
+          },
+          "tools": {
+            "attempts": 16,
+            "pass": 2,
+            "withheld": 0,
+            "unsupported": 3,
+            "incomplete": 11,
+            "error": 0,
+            "model_completions": 16,
+            "tokens": 10210,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "verified": {
+            "attempts": 16,
+            "pass": 0,
+            "withheld": 7,
+            "unsupported": 0,
+            "incomplete": 9,
+            "error": 0,
+            "model_completions": 16,
+            "tokens": 10210,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "full": {
+            "attempts": 16,
+            "pass": 2,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 14,
+            "error": 0,
+            "model_completions": 16,
+            "tokens": 10210,
+            "missing_usage": 0,
+            "p95_seconds": 18.73,
+            "median_seconds": 9.34
+          }
+        },
+        "koboldcpp/Qwen3-8B": {
+          "alone": {
+            "attempts": 16,
+            "pass": 0,
+            "withheld": 0,
+            "unsupported": 12,
+            "incomplete": 4,
+            "error": 0,
+            "model_completions": 16,
+            "tokens": 1329,
+            "missing_usage": 0,
+            "p95_seconds": 79.703,
+            "median_seconds": 4.0
+          },
+          "tools": {
+            "attempts": 16,
+            "pass": 14,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 1,
+            "error": 0,
+            "model_completions": 30,
+            "tokens": 79492,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "verified": {
+            "attempts": 16,
+            "pass": 10,
+            "withheld": 5,
+            "unsupported": 1,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 30,
+            "tokens": 79492,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "full": {
+            "attempts": 16,
+            "pass": 12,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 3,
+            "error": 0,
+            "model_completions": 30,
+            "tokens": 79492,
+            "missing_usage": 0,
+            "p95_seconds": 64.06,
+            "median_seconds": 19.38
+          }
+        }
+      },
+      "totals": {
+        "alone": {
+          "pass": 5,
+          "unsupported": 15,
+          "incomplete": 28,
+          "withheld": 0,
+          "error": 0
+        },
+        "tools": {
+          "pass": 29,
+          "unsupported": 7,
+          "incomplete": 12,
+          "withheld": 0,
+          "error": 0
+        },
+        "verified": {
+          "pass": 21,
+          "unsupported": 1,
+          "incomplete": 9,
+          "withheld": 17,
+          "error": 0
+        },
+        "full": {
+          "pass": 28,
+          "unsupported": 1,
+          "incomplete": 19,
+          "withheld": 0,
+          "error": 0
+        }
+      },
+      "structured": 7,
+      "completions": 124,
+      "reported_tokens": 175598,
+      "missing_usage": 0,
+      "history_matches": 48
+    },
+    "recheck": {
+      "source": "f09cb2fbd60f83bafa0f51316d6e62e524904fff0f1af372678bea6ee3a689e8",
+      "cases": 3,
+      "attempts": 9,
+      "models": {
+        "koboldcpp/Qwen4-35B-A3B": {
+          "alone": {
+            "attempts": 3,
+            "pass": 1,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 2,
+            "error": 0,
+            "model_completions": 3,
+            "tokens": 334,
+            "missing_usage": 0,
+            "p95_seconds": 5.891,
+            "median_seconds": 3.8
+          },
+          "tools": {
+            "attempts": 3,
+            "pass": 1,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 1,
+            "error": 0,
+            "model_completions": 5,
+            "tokens": 11833,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "verified": {
+            "attempts": 3,
+            "pass": 0,
+            "withheld": 3,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 5,
+            "tokens": 11833,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "full": {
+            "attempts": 3,
+            "pass": 3,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 5,
+            "tokens": 11833,
+            "missing_usage": 0,
+            "p95_seconds": 13.52,
+            "median_seconds": 7.77
+          }
+        },
+        "koboldcpp/Llama-3.2-3B-Instruct": {
+          "alone": {
+            "attempts": 3,
+            "pass": 1,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 1,
+            "error": 0,
+            "model_completions": 3,
+            "tokens": 208,
+            "missing_usage": 0,
+            "p95_seconds": 15.36,
+            "median_seconds": 9.16
+          },
+          "tools": {
+            "attempts": 3,
+            "pass": 1,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 1,
+            "error": 0,
+            "model_completions": 3,
+            "tokens": 1902,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "verified": {
+            "attempts": 3,
+            "pass": 0,
+            "withheld": 3,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 3,
+            "tokens": 1902,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "full": {
+            "attempts": 3,
+            "pass": 2,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 1,
+            "error": 0,
+            "model_completions": 3,
+            "tokens": 1902,
+            "missing_usage": 0,
+            "p95_seconds": 12.03,
+            "median_seconds": 9.81
+          }
+        },
+        "koboldcpp/Qwen3-8B": {
+          "alone": {
+            "attempts": 3,
+            "pass": 0,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 2,
+            "error": 0,
+            "model_completions": 3,
+            "tokens": 276,
+            "missing_usage": 0,
+            "p95_seconds": 43.219,
+            "median_seconds": 32.34
+          },
+          "tools": {
+            "attempts": 3,
+            "pass": 2,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 5,
+            "tokens": 11965,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "verified": {
+            "attempts": 3,
+            "pass": 1,
+            "withheld": 2,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 5,
+            "tokens": 11965,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "full": {
+            "attempts": 3,
+            "pass": 2,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 1,
+            "error": 0,
+            "model_completions": 5,
+            "tokens": 11965,
+            "missing_usage": 0,
+            "p95_seconds": 19.95,
+            "median_seconds": 19.89
+          }
+        }
+      },
+      "totals": {
+        "alone": {
+          "pass": 2,
+          "unsupported": 2,
+          "incomplete": 5,
+          "withheld": 0,
+          "error": 0
+        },
+        "tools": {
+          "pass": 4,
+          "unsupported": 3,
+          "incomplete": 2,
+          "withheld": 0,
+          "error": 0
+        },
+        "verified": {
+          "pass": 1,
+          "unsupported": 0,
+          "incomplete": 0,
+          "withheld": 8,
+          "error": 0
+        },
+        "full": {
+          "pass": 7,
+          "unsupported": 0,
+          "incomplete": 2,
+          "withheld": 0,
+          "error": 0
+        }
+      },
+      "structured": 0,
+      "completions": 22,
+      "reported_tokens": 26518,
+      "missing_usage": 0,
+      "history_matches": 9
+    }
+  },
+  "evidence_sha256": "ff66696ff4cd7839eee19583cdf66e314868d1ac33035f1b8de4f271224f2da1"
+}

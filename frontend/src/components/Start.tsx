@@ -1,3 +1,4 @@
+import { MemberContext } from '../contexts/app-mode';
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { getAccessToken, setAccessToken, subscribeToAuth } from '../api/auth';
 import { setupApi, type Example } from '../api/client';
@@ -28,7 +29,7 @@ function Demo({ signIn }: { signIn: () => void }) {
     <main className="start">
       <header>
         <div className="brand"><img alt="" width="34" height="34" src="/mark.svg" />Ghostfolio Agent</div>
-        <button className="owner" onClick={signIn}>Owner sign in <span aria-hidden="true">↗</span></button>
+        <button className="owner" onClick={signIn}>Owner or member sign in <span aria-hidden="true">↗</span></button>
       </header>
       <div className="intro">
         <p className="eyebrow">Interactive demo · Synthetic data</p>
@@ -65,6 +66,10 @@ function Demo({ signIn }: { signIn: () => void }) {
           </div>
         </section>
       </div>
+      <a href="/agent-lab.html" className="lab-link">
+        <span><strong>See the agent work</strong><span>Follow a real model draft through the evidence check and correction.</span></span>
+        <b aria-hidden="true">→</b>
+      </a>
       <footer><p>Four fixed examples. No AI calls, sign-in or market feeds.</p>
         <a href="https://github.com/Tanner-Eischen/ghostfolio-agent#owner-setup">Connect your own portfolio ↗</a></footer>
     </main>
@@ -72,7 +77,7 @@ function Demo({ signIn }: { signIn: () => void }) {
 }
 
 function Setup({ children }: { children: ReactNode }) {
-  const [config, setConfig] = useState<{ sample: boolean; model: boolean }>();
+  const [config, setConfig] = useState<{ sample: boolean; model: boolean; member?: boolean }>();
   const [check, setCheck] = useState<{ status: string; next_step: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -90,20 +95,20 @@ function Setup({ children }: { children: ReactNode }) {
     catch { setError('The connection check failed. Retry in a moment.'); }
     finally { setBusy(false); }
   }
-  if (entered && config?.model) return children;
+  if (entered && config?.model) return <MemberContext.Provider value={!!config.member}>{children}</MemberContext.Provider>;
   return (
     <main className="start private">
       <header><div className="brand"><img alt="" width="34" height="34" src="/mark.svg" />Ghostfolio Agent</div>
         <button className="owner" onClick={() => setAccessToken('')}>Sign out</button></header>
       <section>
-        <p className="eyebrow">Owner setup</p>
+        <p className="eyebrow">{config?.member ? 'Member setup' : 'Owner setup'}</p>
         <h1>{config ? config.sample ? 'Sample data' : 'Your Ghostfolio connection' : 'Checking setup…'}</h1>
         {config && <>
           {config.sample ? <p>To connect your portfolio, set USE_MOCK_DATA=false, GHOSTFOLIO_API_URL and GHOSTFOLIO_ACCESS_TOKEN in the server’s .env file. Restart the server.</p>
             : <><p>Verify access without sharing balances with a model. The server discards the result after checking it.</p>
               <button className="owner" onClick={verify} disabled={busy}>{busy ? 'Checking…' : 'Verify connection'}</button>
               {check && <p role="status"><strong>{check.status.toUpperCase()}</strong> · {check.next_step}</p>}</>}
-          <p>Chat sends your questions, conversation history and relevant tool results, including holdings and balances, to the configured model provider. Provider charges may apply.</p>
+          <p>Chat sends your question, up to 12 previous chat messages and current tool results, including holdings and balances, to the configured model provider. Provider charges may apply. History stays on this server until deleted. Anyone administering the server can access it.</p>
           {!config.model ? <p>Add OPENAI_API_KEY on the server and restart to enable chat.</p>
             : (config.sample || check?.status === 'connected' || check?.status === 'empty') &&
               <button className="owner" disabled={busy} onClick={() => enter(true)}>{config.sample ? 'Open sample chat' : 'Open personal chat'}</button>}

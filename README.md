@@ -1,12 +1,12 @@
 # Ghostfolio Agent
 
-A single-owner portfolio assistant with a free, local verification demo. Try four claims about two fictional holdings and see why a $180 share price cannot answer a question about a $30,000 portfolio.
+Ask questions about your Ghostfolio accounts and holdings. The model chooses tools, the app checks the numbers against the latest records, and the chat shows what passed. Try the recorded example where the model guessed **one MSFT share** and a fresh lookup returned **three**.
 
-[Try the interactive demo](https://tanner-eischen.github.io/case-studies/ghostfolio-agent.html#replay) · [Explore 240 live RC3 attempts](https://tanner-eischen.github.io/assets/downloads/ghostfolio-rc3-live.html) · [Read the installation checks](docs/INSTALL_CHECK.md)
+[Follow one answer](https://tanner-eischen.github.io/assets/downloads/ghostfolio-agent-lab.html) · [Compare three models](https://tanner-eischen.github.io/assets/downloads/ghostfolio-agent-lab.html#models) · [Read the RC4 evaluation](docs/evaluations/rc4/REPORT.md) · [Installation checks](docs/INSTALL_CHECK.md)
 
 ## Try it in Docker
 
-1. [Download RC3 (ZIP)](https://tanner-eischen.github.io/assets/downloads/ghostfolio-agent-0.2.0-rc.3.zip) and extract it, or [download the main branch](https://github.com/Tanner-Eischen/ghostfolio-agent/archive/refs/heads/main.zip). The upstream Ghostfolio submodule is optional.
+1. [Download RC4 (ZIP)](https://tanner-eischen.github.io/assets/downloads/ghostfolio-agent-0.2.0-rc.4.zip) and extract it, or [download the main branch](https://github.com/Tanner-Eischen/ghostfolio-agent/archive/refs/heads/main.zip). The upstream Ghostfolio submodule is optional.
 2. Start Docker with **Compose 2.24 or later**. Open a terminal in the extracted folder containing `docker-compose.yml`.
 3. Run one command.
 
@@ -14,7 +14,7 @@ A single-owner portfolio assistant with a free, local verification demo. Try fou
 docker compose up --build
 ```
 
-Open [localhost:3000](http://localhost:3000) when both services are healthy. The first build downloads dependencies. The demo needs no account, API key, `.env` file, Git history, Python or Node installation. Select **Portfolio total $180** and expect **Claim rejected**. Select **AAPL share price $180** and expect **Claim accepted**. The local app runs the verifier on each click. The [recorded example](docs/evaluations/replay/after-rc3.json) contains the same four decisions without running the checker.
+Open [localhost:3000](http://localhost:3000) when both services are healthy. The first build downloads dependencies. The demo needs no account, API key, `.env` file, Git history, Python or Node installation. Select **Portfolio total $180** and expect **Claim rejected**. Select **AAPL share price $180** and expect **Claim accepted**. The local app runs the verifier on each click. Open the execution lab for the recorded tool calls, model comparison and exact evidence. The lab works offline once downloaded. The [recorded example](docs/evaluations/replay/after-rc3.json) contains the same four decisions without running the checker.
 
 ![Guest demo showing why the checker rejects a $180 portfolio balance](docs/images/ghostfolio-demo.png)
 
@@ -28,7 +28,7 @@ Copy `.env.example` to `.env` beside `docker-compose.yml`. Use `Copy-Item .env.e
 
 | Server setting | Purpose |
 | --- | --- |
-| `API_ACCESS_TOKEN` | Generate a random token of at least 32 characters in your password manager. Enter only this token under **Owner sign in**. The browser retains it in this tab. |
+| `API_ACCESS_TOKEN` | Generate a random token of at least 32 characters in your password manager. Enter only this token under **Owner or member sign in**. The browser retains it in this tab. |
 | `USE_MOCK_DATA=false` | Use personal Ghostfolio data. The default `true` keeps the workspace in sample mode. |
 | `GHOSTFOLIO_API_URL` | Base URL of Ghostfolio, without `/api`. See networking below. |
 | `GHOSTFOLIO_ACCESS_TOKEN` | Ghostfolio’s own access token. Keep it on the backend. |
@@ -37,7 +37,7 @@ Copy `.env.example` to `.env` beside `docker-compose.yml`. Use `Copy-Item .env.e
 
 Choose **Verify connection**. The backend authenticates afresh, checks the portfolio response and discards it. The result gives a status and next step. Without a model key this is the only personal-data operation available. A rejected Ghostfolio token does not sign you out of the app. The installation check uses a real Ghostfolio 3.107.0 server with disposable accounts and fictional holdings. Both the host gateway and a shared Compose network worked in Docker on Ubuntu under WSL2.
 
-**Privacy.** Chat sends questions, conversation history and relevant tool results such as holdings and balances to the configured model provider. Server-side history can include tool results. Tracing is off by default. Enabling it can also send this information to LangSmith. Run one server worker for one trusted owner and keep the ports local. Generated tool execution is disabled by default.
+**Privacy.** Chat sends questions, conversation history and relevant tool results such as holdings and balances to the configured model provider. Server-side history can include tool results. Tracing is off by default. Enabling it can also send this information to LangSmith. Use one server worker and keep the ports local. The default configuration has one owner. For a small trusted group, [configure separate credentials and session stores](docs/OPERATIONS.md#optional-private-members). Generated tool execution is disabled by default.
 
 ### Networking and troubleshooting
 
@@ -48,7 +48,13 @@ Choose **Verify connection**. The backend authenticates afresh, checks the portf
 - **Owner sign-in unavailable** — check the token length and server restart. The private API, including `/docs` and `/openapi.json`, requires an `Authorization: Bearer …` header. For example, with the token exported in the shell, use `curl -H "Authorization: Bearer $API_ACCESS_TOKEN" http://localhost:8000/openapi.json` and import the response into your API client. Opening a protected URL in a new tab alone does not set the header.
 - **Unexpected amounts** — check the selected account, date, currency and cash treatment in Ghostfolio. The assistant separates investments and cash from net worth. Missing evidence can result in a partial answer. Important amounts still need independent review.
 
-## Changes in RC3
+## Inside RC4
+
+- A typed `report_facts` submission binds a number to an observation, field, currency or unit and, where relevant, a symbol, account and period. The server renders validated fields. Models that reply in prose still use the existing verifier.
+- The chat records actual model, tool and verification timings, token usage across calls, and evidence references for structured answers. See [data handling, limits, monitoring and rollback](docs/OPERATIONS.md).
+- The [new comparison](docs/evaluations/rc4/REPORT.md) covers six controls and 16 held-out synthetic questions per model. Compare the same question with no tools, access to tools, the first verification decision and the final answer. The latter three stages share the same generation. The earlier 240-attempt score below belongs to RC3.
+
+## Earlier RC3 study
 
 If a question refers to an account without identifying it, the assistant asks which account to use before it can read portfolio data. The release grader checks the full answer, handles Markdown around quantities and checks extra holding values against the fixture. The [published RC2 study](docs/evaluations/rc2-live/REPORT.md) retains its original grades.
 

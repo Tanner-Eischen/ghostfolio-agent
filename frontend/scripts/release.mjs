@@ -66,7 +66,7 @@ async function test(width, address, replay, javaScriptEnabled = true) {
       }
     }
     if (!replay) {
-      await page.getByRole('button', { name: /Owner sign in/ }).click();
+      await page.getByRole('button', { name: /Owner or member sign in/ }).click();
       await page.getByLabel('Access token').fill('invalid');
       await page.getByRole('button', { name: 'Sign in', exact: true }).click();
       await page.getByRole('alert').waitFor();
@@ -88,6 +88,17 @@ async function test(width, address, replay, javaScriptEnabled = true) {
 try {
   for (const width of [390, 1366]) {
     await test(width, url, false);
+    const lab = await browser.newPage({ viewport: { width, height: 900 } });
+    await lab.goto(url);
+    await lab.locator('.lab-link').click();
+    await lab.locator('#stage').waitFor();
+    assert.match(await lab.locator('#final').innerText(), /3 shares/);
+    await lab.locator('#showCompare').press('Enter');
+    assert.equal(await lab.locator('#answers article').count(), 3);
+    await lab.locator('#views button').first().press('Enter');
+    assert.equal(await lab.locator('#views button').first().getAttribute('aria-pressed'), 'true');
+    assert.ok(await lab.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await lab.close();
     if (site) await test(width, site, true);
   }
   if (site) await test(390, site, true, false);

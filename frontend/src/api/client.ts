@@ -66,7 +66,7 @@ export interface Example {
 export const setupApi = {
   example: (id: string, signal: AbortSignal) =>
     fetchApi<Example>('/demo/' + id, { accessToken: '', signal }),
-  status: () => fetchApi<{ sample: boolean; model: boolean }>('/setup'),
+  status: () => fetchApi<{ sample: boolean; model: boolean; member?: boolean }>('/setup'),
   check: () => fetchApi<{ status: string; next_step: string }>('/ghostfolio/check', { method: 'POST' }),
 };
 
@@ -100,7 +100,22 @@ export interface ChatRequest {
   repo_id?: string;
 }
 
-export interface ChatResponse {
+export interface AnswerDetails {
+  answer_format?: string;
+  draft_verification_passed?: boolean | null;
+  evidence_refs?: Array<{ source: string; result_index: number; field: string; unit: string }>;
+  execution?: {
+    events?: Array<{ kind: string; name: string; ms: number; status: string }>;
+    model_calls: number;
+    missing_usage: number;
+    input_tokens: number;
+    output_tokens: number;
+    estimated_usd: number | null;
+    elapsed_ms: number;
+  };
+}
+
+export interface ChatResponse extends AnswerDetails {
   response: string;
   confidence: number | null;
   confidence_level: string;
@@ -158,7 +173,7 @@ export interface SessionSummary {
 export interface SessionHistory {
   session_id: string;
   message_count: number;
-  messages: Array<{
+  messages: Array<AnswerDetails & {
     role: 'user' | 'assistant';
     content: string;
     confidence?: number | null;

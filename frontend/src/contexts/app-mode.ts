@@ -12,3 +12,6 @@ export function useAppMode() {
   if (!context) throw new Error('useAppMode must be used within AppModeProvider');
   return context;
 }
+
+export const MemberContext = createContext(false);
+export const useMember = () => useContext(MemberContext);

@@ -1,5 +1,5 @@
 import { Link, NavLink } from 'react-router-dom';
-import { useAppMode } from '../../contexts/app-mode';
+import { useAppMode, useMember } from '../../contexts/app-mode';
 import { ModeToggle } from '../ModeToggle';
 import { setAccessToken } from '../../api/auth';
 
@@ -18,6 +18,7 @@ const navItems: NavItem[] = [
 
 export function Navigation() {
   const { appMode, setAppMode } = useAppMode();
+  const member = useMember();
   const visibleNavItems = appMode === 'developer' ? navItems : navItems.filter((item) => !item.developerOnly);
 
   return (
@@ -61,7 +62,7 @@ export function Navigation() {
 
       {/* Right side: mode toggle and avatar */}
       <div className="flex items-center gap-2 sm:gap-4 shrink-0">
-        <ModeToggle mode={appMode} onChange={setAppMode} />
+        {!member && <ModeToggle mode={appMode} onChange={setAppMode} />}
         <button type="button" onClick={() => setAccessToken('')} className="text-sm text-slate-300 hover:text-white">Sign out</button>
 
         {/* User avatar */}

@@ -15,7 +15,7 @@ import {
 } from '../api/client';
 import { RepoConnector } from '../components/RepoConnector';
 import { ApiCoverage, type ApiEndpoint } from '../components/ApiCoverage';
-import { useAppMode } from '../contexts/app-mode';
+import { useAppMode, useMember } from '../contexts/app-mode';
 
 // Tab types
 type MainTab = 'chat' | 'tools';
@@ -41,6 +41,7 @@ function formatHistoryDate(iso: string): string {
 interface WorkspaceMessage {
   role: 'user' | 'assistant';
   content: string;
+  details?: import('../api/client').AnswerDetails;
   toolCalls?: ChatResponse['tool_calls'];
   runId?: string;
   confidence?: number | null;
@@ -78,6 +79,7 @@ function ChatMessage({
   role,
   content,
   toolCalls,
+  details,
   runId,
   sessionId,
   onFeedback,
@@ -115,6 +117,29 @@ function ChatMessage({
             </div>
           )}
 
+          {details?.execution?.events && (
+            <details className="mt-3 text-xs text-slate-300">
+              <summary className="cursor-pointer text-slate-200">How this answer was checked</summary>
+              <p className="my-2">Draft {details.draft_verification_passed == null ? 'unscored' :
+                details.draft_verification_passed ? 'accepted' : 'rejected'} · {details.answer_format} · {details.execution.elapsed_ms} ms elapsed</p>
+              {details.evidence_refs?.map(ref => (
+                <p className="break-all" key={ref.result_index + '/' + ref.field}>
+                  {ref.source} → {ref.field} ({ref.unit})
+                </p>
+              ))}
+              <ol className="my-2">
+                {details.execution.events.map((event, index) => (
+                  <li className="flex justify-between gap-2" key={index}>
+                    <span>{index + 1}. {event.kind} · {event.name} {event.status !== 'ok' && event.status}</span>
+                    <span className="tabular-nums">{event.ms} ms</span>
+                  </li>
+                ))}
+              </ol>
+              <p>{details.execution.model_calls} model {details.execution.model_calls === 1 ? 'call' : 'calls'} · {details.execution.input_tokens} input and {details.execution.output_tokens} output tokens reported
+                {details.execution.missing_usage > 0 && ' · ' + details.execution.missing_usage + (details.execution.missing_usage === 1 ? ' call missing usage' : ' calls missing usage')}
+                {details.execution.estimated_usd != null && ' · ~$' + details.execution.estimated_usd.toFixed(5) + ' at configured rates'}</p>
+            </details>
+          )}
           {/* Tool calls */}
           {toolCalls && toolCalls.length > 0 && (
             <div className="mt-3 pt-3 border-t border-surface-border">
@@ -170,6 +195,7 @@ function ChatMessage({
 
 export function AgentWorkspace() {
   const { appMode } = useAppMode();
+  const member = useMember();
 
   // Repo state
   const [connectedRepo, setConnectedRepo] = useState<RepoConnection | null>(null);
@@ -273,6 +299,7 @@ export function AgentWorkspace() {
   // Initialize on mount
   useEffect(() => {
     async function init() {
+      if (member) { setLoading(false); return; }
       try {
         const response = await repoApi.listConnections();
         if (response.connections && response.connections.length > 0) {
@@ -289,7 +316,7 @@ export function AgentWorkspace() {
       loadTools();
     }
     init();
-  }, [fetchRepoData, loadTools]);
+  }, [fetchRepoData, loadTools, member]);
 
   // Auto-scroll chat
   useEffect(() => {
@@ -344,6 +371,7 @@ export function AgentWorkspace() {
       setMessages(prev => [...prev, {
         role: 'assistant',
         content: response.response,
+        details: response,
         toolCalls: response.tool_calls,
         runId: response.run_id || undefined,
         confidence: response.confidence,
@@ -408,6 +436,7 @@ export function AgentWorkspace() {
           requiresEscalation: m.requires_escalation,
           escalationTriggers: m.escalation_triggers,
           runId: m.run_id || undefined,
+          details: m,
           toolCalls: m.tool_calls,
         }))
       );
@@ -577,6 +606,7 @@ export function AgentWorkspace() {
                         key={`${sessionId}-${i}-${msg.runId || ''}`}
                         role={msg.role}
                         content={msg.content}
+                        details={msg.details}
                         toolCalls={msg.toolCalls}
                         runId={msg.runId}
                         confidence={msg.confidence}
@@ -584,7 +614,7 @@ export function AgentWorkspace() {
                         requiresEscalation={msg.requiresEscalation}
                         escalationTriggers={msg.escalationTriggers}
                         sessionId={sessionId}
-                        onFeedback={msg.runId ? (rating) => handleFeedback(msg.runId!, rating) : undefined}
+                        onFeedback={!member && msg.runId ? (rating) => handleFeedback(msg.runId!, rating) : undefined}
                       />
                     ))
                   )}
