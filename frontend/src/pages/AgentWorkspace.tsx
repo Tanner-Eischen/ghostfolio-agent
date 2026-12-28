@@ -130,7 +130,7 @@ function ChatMessage({
               <ol className="my-2">
                 {details.execution.events.map((event, index) => (
                   <li className="flex justify-between gap-2" key={index}>
-                    <span>{index + 1}. {event.kind} · {event.name} {event.status !== 'ok' && event.status}</span>
+                    <span>{index + 1}. {event.origin === 'app' ? 'App lookup' : event.origin === 'model' ? 'Model tool' : event.kind} · {event.name} {event.status !== 'ok' && event.status}</span>
                     <span className="tabular-nums">{event.ms} ms</span>
                   </li>
                 ))}

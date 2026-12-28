@@ -94,6 +94,9 @@ def package(output):
             "src/verification/demo.py",
             "frontend/public/agent-lab.html",
             "docs/evaluations/rc4/records.zip",
+            "docs/evaluations/rc5/records.zip",
+            "docs/evaluations/rc5/summary.json",
+            "src/agent/routing.py",
         }:
             assert prefix + name in archive.namelist(), name
         print(len(archive.namelist()), "source files")

@@ -145,7 +145,10 @@ it('shows per-call timings and evidence without loading developer APIs for membe
     requires_escalation: false,
     evidence_refs: [{ source: 'portfolio_analysis', result_index: 0, field: 'holdings.MSFT.quantity', unit: 'shares' }],
     execution: {
-      events: [{ kind: 'tool', name: 'portfolio_analysis', status: 'ok', ms: 17 }],
+      events: [
+        { kind: 'tool', name: 'portfolio_analysis', origin: 'model', status: 'ok', ms: 4 },
+        { kind: 'tool', name: 'portfolio_analysis', origin: 'app', status: 'ok', ms: 17 },
+      ],
       model_calls: 2, elapsed_ms: 320, missing_usage: 1,
       input_tokens: 122, output_tokens: 9, estimated_usd: null,
     },
@@ -157,6 +160,8 @@ it('shows per-call timings and evidence without loading developer APIs for membe
   fireEvent.click(await screen.findByText('How this answer was checked'));
   expect(screen.getByText(/Draft rejected/)).toBeVisible();
   expect(screen.getByText(/holdings.MSFT.quantity/)).toBeVisible();
+  expect(screen.getByText(/Model tool · portfolio_analysis/)).toBeVisible();
+  expect(screen.getByText(/App lookup · portfolio_analysis/)).toBeVisible();
   expect(screen.getByText('17 ms')).toBeVisible();
   expect(screen.getByText(/122 input and 9 output/)).toBeVisible();
   expect(repoApi.listConnections).not.toHaveBeenCalled();

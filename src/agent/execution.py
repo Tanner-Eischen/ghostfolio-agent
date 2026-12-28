@@ -9,6 +9,7 @@ from langchain.agents.middleware import wrap_model_call
 from langchain_core.callbacks import AsyncCallbackHandler
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
+from src.agent.routing import active_plan
 from src.utils.usage_tracker import MODEL_PRICING, calculate_cost
 
 
@@ -78,7 +79,17 @@ def model_context(messages):
 
 @wrap_model_call
 async def minimize(request, handler):
-    return await handler(request.override(messages=model_context(request.messages)))
+    messages = model_context(request.messages)
+    plan = active_plan.get()
+    if plan and isinstance(messages[-1], HumanMessage):
+        lookup = [tool for tool in request.tools if getattr(tool, "name", None) == plan.tool]
+        if lookup:
+            # On the first call only, offer the one relevant evidence source. The
+            # native SDK can require it. Other providers may still answer in prose.
+            return await handler(
+                request.override(messages=messages, tools=lookup, tool_choice=plan.tool)
+            )
+    return await handler(request.override(messages=messages))
 
 
 class Execution(AsyncCallbackHandler):
@@ -94,6 +105,8 @@ class Execution(AsyncCallbackHandler):
     def begin(self, key, kind, name):
         started = time.perf_counter()
         event = {"kind": kind, "name": name, "start_ms": round(1000 * (started - self.start), 2)}
+        if kind == "tool":
+            event["origin"] = "model"
         self.pending[key] = (started, event)
         self.events.append(event)
 
@@ -108,6 +121,8 @@ class Execution(AsyncCallbackHandler):
     def stage(self, kind, name):
         key = object()
         self.begin(key, kind, name)
+        if kind == "tool":
+            self.pending[key][1]["origin"] = "app"
         try:
             yield
         except BaseException:

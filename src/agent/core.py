@@ -23,6 +23,7 @@ from langsmith.run_helpers import get_current_run_tree
 from pydantic import BaseModel
 
 from src.agent.execution import Execution, minimize
+from src.agent.routing import ReadPlan, active_plan, bind_plan, plan_read, from_observation
 from src.agent.resilience import Busy, ProviderGuard, Unavailable
 from src.agent.prompts import SYSTEM_PROMPT
 from src.tools import CORE_TOOLS, get_all_tools
@@ -91,6 +92,9 @@ def _graph_tool(tool):
             return {"error": "An assessment requires a fresh portfolio lookup"}
         if placeholder(kwargs.get("account_id")):
             return {"error": "account_required", "message": QUESTION}
+        plan = active_plan.get()
+        if plan and not plan.permits(tool.name, kwargs):
+            return {"error": "scope_mismatch"}
         result = await invoke(*args, **kwargs)
         return result.model_dump(mode="json") if isinstance(result, BaseModel) else result
 
@@ -160,50 +164,15 @@ def _unscoped_quantity_request(message: str, history: list[BaseMessage]) -> str 
     return None
 
 
-def _whole_portfolio_total(message: str) -> bool:
-    """Only allow a fresh aggregate read when the request itself specifies the scope."""
-    return bool(
-        re.fullmatch(
-            r"(?:(?:please )?(?:what(?:'s| is)|show me|tell me|give me) )?"
-            r"(?:my|the) (?:whole |total |entire )?portfolio (?:total|balance|worth|value)"
-            r"(?:[.,?! ]+(?:give |show |just )?(?:the )?(?:total|amount)"
-            r"(?: (?:and|with) (?:its |the )?currency)?(?: only)?)?[?.! ]*",
-            " ".join(message.lower().split()),
+async def _read_once(tool, plan: ReadPlan, trace: Execution):
+    """One independently scoped read. Check its shape just as for native tool calls."""
+    with trace.stage("tool", plan.tool):
+        async with asyncio.timeout(20):
+            data = await tool.ainvoke(plan.args)
+        message = ToolMessage(
+            name=plan.tool, tool_call_id="recovery", content=json.dumps(data, allow_nan=False)
         )
-    )
-
-
-async def _lookup_portfolio_fact(tool, symbol: str | None) -> tuple[dict, str | None]:
-    """Read a total or one unique unscoped holding from fresh evidence."""
-    from src.tools.portfolio_analysis import PortfolioAnalysisResult
-
-    result = await tool.ainvoke({})
-    if not isinstance(result, dict) or result.get("error"):
-        return {"error": "Current holdings unavailable"}, None
-    current = PortfolioAnalysisResult.model_validate(result, strict=True)
-    if symbol is None:
-        if current.account_filter is not None or not current.currency:
-            return result, None
-        rendered, _ = render_claims(
-            {
-                "claims": [
-                    {
-                        "source": "portfolio_analysis",
-                        "field": "total_value",
-                        "value": current.total_value,
-                        "unit": current.currency,
-                    }
-                ]
-            },
-            [("portfolio_analysis", result)],
-        )
-        return result, rendered
-    matches = [h for h in current.holdings if h.symbol == symbol]
-    if current.account_filter is not None or len(matches) != 1:
-        return result, None
-    quantity = matches[0].quantity
-    count = str(int(quantity)) if quantity.is_integer() else str(quantity)
-    return result, f"You hold {count} shares of {symbol}."
+        return _tool_result(message, {"name": plan.tool, "args": plan.args})
 
 
 class GhostfolioAgent:
@@ -513,6 +482,14 @@ class GhostfolioAgent:
         try:
             # Time the LLM + tool execution
             clarify = needs_account(message)
+            plan = None
+            if not (clarify or has_risky_intent or context) and self.use_verification:
+                if len(messages) == 1:
+                    plan = plan_read(message)
+                elif symbol := _unscoped_quantity_request(message, messages[:-1]):
+                    plan = ReadPlan("quantity", (symbol,))
+            if plan and plan.tool not in self.tool_map:
+                plan = None
             async with self.guard.request(90):
                 if clarify:
                     # An unresolved account must never trigger a portfolio read. Keep
@@ -530,7 +507,8 @@ class GhostfolioAgent:
                         ]
                     }
                 else:
-                    result = await self.graph.ainvoke(inputs, config)
+                    with bind_plan(plan):
+                        result = await self.graph.ainvoke(inputs, config)
 
             # Get LangSmith run ID early so we can attach it to usage log and response
             run_id: str | None = None
@@ -545,8 +523,10 @@ class GhostfolioAgent:
             response_messages = result.get("messages", [])
             # The graph returns input history too. Only messages after this turn's
             # unique human message belong to current tool usage and verification.
+            current_turn = False
             for index, msg in enumerate(response_messages):
                 if msg.id == user_message.id:
+                    current_turn = True
                     response_messages = response_messages[index + 1 :]
                     break
             response_text = ""
@@ -649,55 +629,59 @@ class GhostfolioAgent:
                     response_data=response_data,
                 )
                 draft_passed = verification_report.passed and not invalid_submission
-                # A placeholder is never sent to the provider. For a first-turn, explicit
-                # whole-portfolio question only, make a new, independent unscoped read.
-                null_argument = (
-                    len(messages) == 1
-                    and len(tool_calls) == len(tool_outputs) == 1
-                    and tool_calls[0]["tool"] == "portfolio_analysis"
-                    and str(tool_calls[0]["input"].get("account_id")).strip().lower() == "null"
-                    and tool_outputs[0].get("error") == "account_required"
+                # Do not trust a promise, prose imitation of a function call or model
+                # arguments. Use only the current user's unambiguous request. Never
+                # retry an outage, relax an account filter, or duplicate a real read.
+                blocked = (
+                    bool(tool_calls)
+                    and len(tool_calls) == len(tool_outputs)
+                    and all(
+                        value.get("error") in {"account_required", "scope_mismatch"}
+                        for value in tool_outputs
+                    )
                 )
-                if (
-                    (not tool_calls or null_argument)
-                    and not needs_account(message)
-                    and not has_risky_intent
-                    and not context
-                ):
-                    symbol = _unscoped_quantity_request(message, messages[:-1])
-                    total = null_argument and _whole_portfolio_total(message)
-                    if (symbol or total) and "portfolio_analysis" in self.tool_map:
-                        with trace.stage("tool", "portfolio_analysis"):
-                            async with asyncio.timeout(20):
-                                result, corrected = await _lookup_portfolio_fact(
-                                    self.tool_map["portfolio_analysis"], symbol
-                                )
-                        tool_calls.append({"tool": "portfolio_analysis", "input": {}})
-                        tool_outputs.append(result)
-                        if corrected:
-                            checked = await verify(
-                                response=corrected,
-                                tool_outputs=[result],
-                                query=message,
-                                response_data=result,
-                            )
-                            if checked.passed:
-                                clarify = False
-                                output_format = "recovered"
-                                references = [
-                                    {
-                                        "source": "portfolio_analysis",
-                                        "result_index": len(tool_outputs) - 1,
-                                        "field": f"holdings.{symbol}.quantity"
-                                        if symbol
-                                        else "total_value",
-                                        "unit": "shares" if symbol else result["currency"],
-                                    }
-                                ]
-                                response_text = corrected
-                                verification_report = checked
-                if not draft_passed and not clarify:
+                if blocked and plan and plan.account and clarify:
+                    # A placeholder must never widen a named account request.
+                    blocked = False
+                if plan and current_turn and (not tool_calls or blocked):
+                    draft_passed = False
+                    result = await _read_once(self.tool_map[plan.tool], plan, trace)
+                    tool_calls.append({"tool": plan.tool, "input": plan.args})
+                    tool_outputs.append(result)
+                    clarify = False
+                    corrected, refs = from_observation(plan, result)
+                    unavailable = not corrected
+                    if unavailable:
+                        corrected = "I couldn't verify this answer against the available data."
+                    checked = await verify(
+                        response=corrected,
+                        tool_outputs=[result],
+                        query=message,
+                        response_data=result if "total_value" in result else None,
+                    )
+                    if unavailable:
+                        checked.passed = False
+                    verification_report = checked
+                    response_text = corrected
+                    references = []
+                    output_format = "recovered" if checked.passed else "rejected"
+                    if checked.passed:
+                        references = [
+                            {**ref, "result_index": len(tool_outputs) - 1} for ref in refs
+                        ]
+                if not draft_passed and not clarify and output_format != "recovered":
                     partial = supported_partial(tool_outputs, message)
+                    if (
+                        not partial
+                        and plan
+                        and plan.field == "price"
+                        and len(tool_outputs) == 1
+                        and not tool_outputs[0].get("data")
+                        and set(tool_outputs[0].get("errors", {})) == set(plan.symbols)
+                    ):
+                        partial = " ".join(
+                            f"{symbol} price is unavailable." for symbol in plan.symbols
+                        )
                     if partial:
                         revised = await verify(
                             response=partial,

@@ -3,12 +3,14 @@
 import argparse
 import hashlib
 import json
-import zipfile
 import sys
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LAB = ROOT / "frontend/lab"
+RC4 = ROOT / "docs/evaluations/rc4"
+RC5 = ROOT / "docs/evaluations/rc5"
 
 
 def recordings():
@@ -80,14 +82,14 @@ def recordings():
     return {"traces": selected, "source": hashlib.sha256(path.read_bytes()).hexdigest()}
 
 
-def comparison(folder):
-    sys.path.insert(0, str(ROOT))
-    from evals.publish_comparison import archive_results, aggregate
+def comparison(reports):
+    from evals.publish_comparison import aggregate, lookup_metrics
 
-    reports = archive_results(folder)
     totals = aggregate(reports)["panels"]
     panels = {}
     for name, report in reports.items():
+        if report["study"]["repeats"] != 1:
+            raise ValueError("The viewer requires one attempt per case and model")
         cases = []
         for task in report["study"]["tasks"]:
             models = []
@@ -99,7 +101,9 @@ def comparison(folder):
                 models.append(
                     {
                         "name": label.split("/")[-1],
+                        "id": label,
                         "grades": trial["grades"],
+                        "lookup": lookup_metrics(task, trial),
                         "alone": trial.get("alone", {}).get("answer", ""),
                         "tools": trial.get("proposal", ""),
                         "verified": trial.get("proposal", "") if turn.get("draft_verified") else "",
@@ -111,6 +115,11 @@ def comparison(folder):
                         "evidence": turn.get("outputs", []),
                         "refs": trial.get("refs", []),
                         "restored": turn.get("history", False),
+                        "checks": {
+                            "draft": turn.get("draft_verified"),
+                            "final": turn.get("verified"),
+                            "triggers": turn.get("triggers", []),
+                        },
                         "error": trial.get("error"),
                         "usage": [c.get("usage") for c in trial.get("calls", [])],
                         "baseline": {
@@ -132,9 +141,24 @@ def comparison(folder):
     return panels
 
 
-def build(folder=ROOT / "docs/evaluations/rc4"):
+def build(folder=RC5):
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from evals.publish_comparison import archive_results
+
+    previous = archive_results(RC4)
+    current = archive_results(folder)
+    if previous == current:
+        raise ValueError("The RC5 recording must be a separate run")
+    if set(previous) != set(current) or any(
+        previous[name]["study"][key] != current[name]["study"][key]
+        for name in previous
+        for key in ("tasks", "models")
+    ):
+        raise ValueError("Cannot compare different cases, answer keys or model IDs")
     data = recordings()
-    data["comparison"] = comparison(folder)
+    data["comparison"] = comparison(current)
+    data["previous"] = comparison(previous)
     page = (LAB / "page.html").read_text(encoding="utf-8")
     assets = {
         "MARK": (ROOT / "frontend/public/mark.svg").read_text(encoding="utf-8"),

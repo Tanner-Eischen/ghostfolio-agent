@@ -56,7 +56,13 @@ class PublicEvaluation(cloud.FreeChat):
         self.last_message = {}
 
     async def __call__(self, request):
+        # The public gateway advertises tools but not forced tool_choice. Keep the
+        # RC4 request format and record what actually crossed that boundary.
+        payload = json.loads(request.content)
+        offered = [tool["function"]["name"] for tool in payload.get("tools", [])]
         response = await super().__call__(request)
+        self.calls[-1]["offered_tools"] = offered
+        self.calls[-1]["forced_tool_choice"] = False
         choice = response.json()["choices"][0]
         self.last_message = choice["message"]
         return response

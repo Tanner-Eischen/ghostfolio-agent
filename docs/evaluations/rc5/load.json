@@ -1,0 +1,17 @@
+{
+  "scope": "Local ASGI, scripted model, fake portfolios, SQLite",
+  "concurrency": 4,
+  "turns": 40,
+  "verified_and_restored": 40,
+  "wall_seconds": 2.088,
+  "p50_ms": 177.62,
+  "p95_ms": 397.58,
+  "service": {
+    "active": 0,
+    "limit": 4,
+    "rejected": 0,
+    "timeouts": 0,
+    "consecutive_failures": 0,
+    "state": "closed"
+  }
+}

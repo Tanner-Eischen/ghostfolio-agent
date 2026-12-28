@@ -67,7 +67,7 @@ function Demo({ signIn }: { signIn: () => void }) {
         </section>
       </div>
       <a href="/agent-lab.html" className="lab-link">
-        <span><strong>See the agent work</strong><span>Follow a real model draft through the evidence check and correction.</span></span>
+        <span><strong>See the agent work</strong><span>Follow a recorded answer or compare three models and see who made each lookup.</span></span>
         <b aria-hidden="true">→</b>
       </a>
       <footer><p>Four fixed examples. No AI calls, sign-in or market feeds.</p>

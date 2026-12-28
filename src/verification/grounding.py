@@ -234,6 +234,39 @@ def _join_quote_fields(text):
     )
 
 
+_SHARE_ROW = re.compile(
+    r"(?:-[ \t]+)?(?:(?:symbol|ticker):[ \t]*)?(?P<symbol>[A-Z][A-Z0-9-]{0,19}):?[ \t]*\r?\n"
+    r"[ \t]*(?:(?:quantity|share count):[ \t]*)?"
+    r"(?P<count>[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)[ \t]+(?P<unit>shares?|units?)\.?",
+    re.I | re.ASCII,
+)
+
+
+def _join_share_rows(text, portfolios, query):
+    """Normalize adjacent ticker and quantity lines only inside an unambiguous list."""
+    if "\n" not in text or not portfolios:
+        return text
+    lines = text.strip().splitlines()
+    if lines and lines[0].strip().casefold() == "demo data.":
+        lines = lines[1:]
+    if not lines or len(lines) % 2:
+        return text
+    portfolio = _scope(portfolios, "", query)
+    holdings = portfolio.get("holdings", [])
+    rows = []
+    for index in range(0, len(lines), 2):
+        pair = lines[index].strip() + "\n" + lines[index + 1].strip()
+        match = _SHARE_ROW.fullmatch(pair)
+        if not match:
+            # Do not attach an orphaned quantity across a heading, gap, or other claim.
+            return text
+        symbol = match["symbol"].upper()
+        if sum(h.get("symbol") == symbol for h in holdings) != 1:
+            return text
+        rows.append(f"{symbol} {match['count']} {match['unit']}")
+    return "\n".join(rows)
+
+
 def check_financial_answer(text: str, outputs: list[dict], query: str) -> list[str]:
     """Return only safe reason strings. Do not expose the rejected text or tool data."""
     text = _join_quote_fields(text.replace("−", "-").replace("*", ""))
@@ -366,7 +399,7 @@ def check_financial_answer(text: str, outputs: list[dict], query: str) -> list[s
     issues = set()
     price_claims = set()
     total_seen = return_seen = False
-    clean = text
+    clean = _join_share_rows(text, portfolios, query)
     requested = _tickers(query)
     if (
         (quotes or missing)

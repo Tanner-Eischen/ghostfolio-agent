@@ -139,7 +139,16 @@ class ConstraintValidator:
             ]
             if total_value > 0 and response.get("cash_balance"):
                 allocations.append(response["cash_balance"] / total_value * 100)
-            self.validate_allocation(allocations)
+            # Empty portfolios sometimes retain rows with zero quantity and
+            # zero market value. Their percentage weights are undefined.
+            empty = (
+                response.get("total_value") == 0
+                and response.get("cash_balance", 0) == 0
+                and all(h.get("quantity") == 0 and h.get("value") == 0 for h in holdings)
+                and all(weight == 0 for weight in allocations)
+            )
+            if not empty:
+                self.validate_allocation(allocations)
 
         # Check diversification score
         div_score = response.get("diversification_score", 0)

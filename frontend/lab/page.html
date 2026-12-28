@@ -1,51 +1,111 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Inspect how Ghostfolio Agent checks tool evidence, rejects a guess and recovers a verified financial answer.">
-<title>Execution lab · Ghostfolio Agent</title>
-<style>__STYLE__</style></head>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Compare Ghostfolio Agent RC4 and RC5 on the same portfolio questions. Inspect recorded tool calls, verifier decisions and final answers from three cloud models.">
+  <title>Execution lab · Ghostfolio Agent</title>
+  <style>__STYLE__</style>
+</head>
 <body>
 <main>
-<header><strong><span class="logo" aria-hidden="true">__MARK__</span> Ghostfolio Agent</strong><span class="flag">Recorded · Synthetic accounts</span></header>
-<div id="trace" class="intro"><p class="kicker">Execution lab</p><h1>How did it get that answer?</h1><p>Follow a question from the first model draft to the saved reply. The examples are recordings, so exploring them sends no data to a model.</p></div>
-<div class="modes" id="models" role="group" aria-label="View recordings">
-<button id="showTrace" type="button" aria-controls="execution" aria-pressed="true">Follow one answer</button>
-<button id="showCompare" type="button" aria-controls="compare" aria-pressed="false">Compare three models</button>
-</div>
-<section id="execution" aria-label="Execution viewer">
-<label class="label" for="example">Recorded conversation</label>
-<select id="example"></select>
-<div class="question"><small id="previous"></small><h2 id="query"></h2></div>
-<div class="steps" id="steps" role="group" aria-label="Execution stages"></div>
-<article id="stage" class="panel" aria-live="polite"></article>
-<div class="pair">
- <article class="panel draft"><h3>Model draft</h3><p id="draft"></p></article>
- <article class="panel final"><h3>Displayed answer</h3><p id="final"></p></article>
-</div>
-<div class="stats" id="stats"></div>
-<details><summary>Model calls and token counts</summary><pre id="usage"></pre></details>
-<details><summary>Tool inputs and evidence for this turn</summary><pre id="evidence"></pre></details>
-<p id="provenance" class="note"></p>
-</section>
-<section id="compare" aria-label="Compare models" hidden>
-<div class="filters">
-<label class="label" for="panelGroup">Evaluation set<select id="panelGroup"><option value="heldout">Held out · 16 cases</option><option value="controls">Controls · 6 cases</option><option value="recheck">After scope fix · 3 cases</option></select></label>
-<label class="label" for="task">Question<select id="task"></select></label>
-</div>
-<div class="question"><small id="topic"></small><h2 id="prompt"></h2></div>
-<div class="modes" id="views" role="group" aria-label="Answer stage"></div>
-<p class="note" id="viewNote"></p>
-<div id="answers" aria-live="polite"></div>
-<details><summary>Answer key and review scope</summary><pre id="expected"></pre></details>
-<h2 class="summary-heading" id="groupTotal">Results</h2>
-<p class="note" id="scoreNote"></p>
-<div id="totals"></div>
-<p class="note">Each row counts one attempt per question. A pass requires the exact requested facts and units or the expected clarification or abstention. A final answer must also pass verification and match saved history. Flagged answers include incorrect or extra claims. For example, Qwen3 gave the correct brokerage balance but added the share count when asked for the balance alone. The automatic key can also miss valid phrasing. The samples are too small to rank the models reliably.</p>
-<a href="https://github.com/Tanner-Eischen/ghostfolio-agent/tree/main/docs/evaluations/rc4">Read the method and download the records</a>
-</section>
-<noscript>In the recorded follow-up, the model guessed one MSFT share. The portfolio lookup returned three shares. Enable JavaScript to inspect the recordings.</noscript>
-<footer><a href="https://github.com/Tanner-Eischen/ghostfolio-agent">Code and setup</a><a href="https://tanner-eischen.github.io/case-studies/ghostfolio-agent.html">Case study</a></footer>
+  <header>
+    <strong><span class="logo" aria-hidden="true">__MARK__</span> Ghostfolio Agent</strong>
+    <span class="flag">Recorded · Synthetic accounts</span>
+  </header>
+  <div id="trace" class="intro">
+    <p class="kicker">Execution lab</p>
+    <h1>How did it get that answer?</h1>
+    <p>Follow one question from draft to saved reply, or compare how three models handled the same questions in RC4 and RC5. These recordings work offline.</p>
+  </div>
+  <div class="modes" id="models" role="group" aria-label="View recordings">
+    <button id="showTrace" type="button" aria-controls="execution" aria-pressed="true">Follow one answer</button>
+    <button id="showCompare" type="button" aria-controls="compare" aria-pressed="false">Compare three models</button>
+  </div>
+
+  <section id="execution" aria-label="Execution viewer">
+    <label class="label" for="example">RC3 conversation</label>
+    <select id="example"></select>
+    <div class="question"><small id="previous"></small><h2 id="query"></h2></div>
+    <div class="steps" id="steps" role="group" aria-label="Execution stages"></div>
+    <article id="stage" class="panel" aria-live="polite"></article>
+    <div class="pair">
+      <article class="panel draft"><h3>Model draft</h3><p id="draft"></p></article>
+      <article class="panel final"><h3>Displayed answer</h3><p id="final"></p></article>
+    </div>
+    <div class="stats" id="stats"></div>
+    <details><summary>Model calls and token counts</summary><pre id="usage" tabindex="0"></pre></details>
+    <details><summary>Tool inputs and evidence for this turn</summary><pre id="evidence" tabindex="0"></pre></details>
+    <p id="provenance" class="note"></p>
+  </section>
+
+  <section id="compare" aria-label="Compare models" hidden>
+    <div class="filters">
+      <label class="label" for="panelGroup">Evaluation set
+        <select id="panelGroup">
+          <option value="heldout">Original RC4 holdout · 16 cases</option>
+          <option value="controls">Controls · 6 cases</option>
+          <option value="recheck">Scope retest · 3 cases</option>
+        </select>
+      </label>
+      <label class="label" for="task">Recorded question<select id="task"></select></label>
+    </div>
+    <p class="note" id="panelNote"></p>
+
+    <div class="question">
+      <small id="topic"></small>
+      <h2 id="prompt"></h2>
+    </div>
+    <div class="toolbar">
+      <div id="views" class="modes" role="group" aria-label="Answer stage"></div>
+      <div id="releases" class="modes" role="group" aria-label="Release shown first">
+        <button type="button" value="rc5" aria-pressed="true">RC5 first</button>
+        <button type="button" value="rc4" aria-pressed="false">RC4 first</button>
+      </div>
+    </div>
+    <p class="note" id="viewNote"></p>
+    <p class="sr-only" role="status" id="announcement"></p>
+    <div id="answers"></div>
+    <details>
+      <summary>Answer key and human review</summary>
+      <pre id="expected"></pre>
+    </details>
+
+    <section aria-labelledby="groupTotal">
+      <h2 class="summary-heading" id="groupTotal">Results</h2>
+      <div id="setScore"></div>
+      <p id="changes"></p>
+      <p class="note" id="scoreNote"></p>
+      <div id="totals"></div>
+    </section>
+
+    <details id="method">
+      <summary>How to read scores, tool use and timing</summary>
+      <dl>
+        <dt>Answer key</dt>
+        <dd>A pass requires the expected facts, units, clarification or abstention. The final reply must also pass verification and match saved history. A flagged response may contain a wrong or extra claim. The grader can miss valid phrasing.</dd>
+        <dt>Tool use</dt>
+        <dd>Model means the model requested a data lookup. App means the app initiated a fallback lookup. Both can occur on one question. Coverage counts questions with a matching lookup and result, including a reported gap in the data. A submitted answer alone does not count as a lookup. Clarification questions are excluded.</dd>
+        <dt>Lookup attribution</dt>
+        <dd>RC5 records who requested each lookup. In RC4, an independent lookup by the app followed the first verification step, so the comparison uses event order to identify it.</dd>
+        <dt>Time and tokens</dt>
+        <dd>Median and p95 show the middle and 95th percentile of measured request durations. Queues and retries count toward time. Token counts use reported usage only. Each release ran on free AI Horde workers, whose availability and speed can change.</dd>
+        <dt>Scope</dt>
+        <dd>Each release contains 75 attempts across three models. The scope retest repeats three controls. RC5 reuses RC4 questions and the same answer key, so these scores measure repeat performance on familiar tasks. Small samples and different workers limit conclusions about model quality.</dd>
+      </dl>
+    </details>
+    <div class="references">
+      <a href="https://github.com/Tanner-Eischen/ghostfolio-agent/tree/main/docs/evaluations/rc5">RC5 report and recordings</a>
+      <a href="https://github.com/Tanner-Eischen/ghostfolio-agent/tree/main/docs/evaluations/rc4">RC4 report and recordings</a>
+    </div>
+  </section>
+  <noscript>In a recorded follow-up, the model guessed one MSFT share. The portfolio lookup returned three shares. Enable JavaScript to explore the recordings or <a href="https://github.com/Tanner-Eischen/ghostfolio-agent/tree/main/docs/evaluations/rc5">read the RC5 report</a>.</noscript>
+  <footer>
+    <a href="https://github.com/Tanner-Eischen/ghostfolio-agent">Code and setup</a>
+    <a href="https://tanner-eischen.github.io/case-studies/ghostfolio-agent.html">Case study</a>
+  </footer>
 </main>
-<script id="records" type="application/json">__RECORDS__</script><script>__SCRIPT__</script>
-</body></html>
+<script id="records" type="application/json">__RECORDS__</script>
+<script>__SCRIPT__</script>
+</body>
+</html>

@@ -1,0 +1,1130 @@
+{
+  "source": "b9d82239987f371d93001a1cac3d8bad4348407a215ef8526d714563c371bca5",
+  "provider": "Anonymous AI Horde",
+  "provider_charges_usd": 0,
+  "overall": {
+    "attempts": 75,
+    "totals": {
+      "alone": {
+        "pass": 10,
+        "unsupported": 22,
+        "incomplete": 43,
+        "withheld": 0,
+        "error": 0
+      },
+      "tools": {
+        "pass": 45,
+        "unsupported": 14,
+        "incomplete": 15,
+        "withheld": 0,
+        "error": 1
+      },
+      "verified": {
+        "pass": 34,
+        "unsupported": 3,
+        "incomplete": 0,
+        "withheld": 37,
+        "error": 1
+      },
+      "full": {
+        "pass": 70,
+        "unsupported": 3,
+        "incomplete": 1,
+        "withheld": 0,
+        "error": 1
+      }
+    },
+    "structured": 11,
+    "completions": 191,
+    "reported_tokens": 190374,
+    "missing_usage": 1,
+    "history_matches": 74,
+    "tool_use": {
+      "required": 63,
+      "native": 42,
+      "app_lookup": 22,
+      "covered": 62,
+      "covered_without_app": 40,
+      "clarifications": 12,
+      "clarifications_without_lookup": 12,
+      "errors": 1
+    },
+    "by_model_tool_use": {
+      "koboldcpp/Qwen4-35B-A3B": {
+        "required": 21,
+        "native": 21,
+        "app_lookup": 1,
+        "covered": 21,
+        "covered_without_app": 20,
+        "clarifications": 4,
+        "clarifications_without_lookup": 4,
+        "errors": 0
+      },
+      "koboldcpp/Llama-3.2-3B-Instruct": {
+        "required": 21,
+        "native": 0,
+        "app_lookup": 21,
+        "covered": 21,
+        "covered_without_app": 0,
+        "clarifications": 4,
+        "clarifications_without_lookup": 4,
+        "errors": 0
+      },
+      "koboldcpp/Qwen3-8B": {
+        "required": 21,
+        "native": 21,
+        "app_lookup": 0,
+        "covered": 20,
+        "covered_without_app": 20,
+        "clarifications": 4,
+        "clarifications_without_lookup": 4,
+        "errors": 1
+      }
+    },
+    "vs_rc4": {
+      "rc4_pass": 46,
+      "rc5_pass": 70,
+      "gained": 26,
+      "lost": 2,
+      "same_pass": 44,
+      "same_miss": 3,
+      "rc4_tool_use": {
+        "required": 63,
+        "native": 42,
+        "app_lookup": 4,
+        "covered": 40,
+        "covered_without_app": 36,
+        "clarifications": 12,
+        "clarifications_without_lookup": 12,
+        "errors": 2
+      },
+      "rc4_by_model_tool_use": {
+        "koboldcpp/Qwen4-35B-A3B": {
+          "required": 21,
+          "native": 21,
+          "app_lookup": 2,
+          "covered": 19,
+          "covered_without_app": 17,
+          "clarifications": 4,
+          "clarifications_without_lookup": 4,
+          "errors": 0
+        },
+        "koboldcpp/Llama-3.2-3B-Instruct": {
+          "required": 21,
+          "native": 0,
+          "app_lookup": 2,
+          "covered": 2,
+          "covered_without_app": 0,
+          "clarifications": 4,
+          "clarifications_without_lookup": 4,
+          "errors": 0
+        },
+        "koboldcpp/Qwen3-8B": {
+          "required": 21,
+          "native": 21,
+          "app_lookup": 0,
+          "covered": 19,
+          "covered_without_app": 19,
+          "clarifications": 4,
+          "clarifications_without_lookup": 4,
+          "errors": 2
+        }
+      },
+      "by_model": {
+        "koboldcpp/Qwen4-35B-A3B": {
+          "rc4_pass": 21,
+          "rc5_pass": 24,
+          "gained": 4,
+          "lost": 1,
+          "same_pass": 20,
+          "same_miss": 0
+        },
+        "koboldcpp/Llama-3.2-3B-Instruct": {
+          "rc4_pass": 7,
+          "rc5_pass": 25,
+          "gained": 18,
+          "lost": 0,
+          "same_pass": 7,
+          "same_miss": 0
+        },
+        "koboldcpp/Qwen3-8B": {
+          "rc4_pass": 18,
+          "rc5_pass": 21,
+          "gained": 4,
+          "lost": 1,
+          "same_pass": 17,
+          "same_miss": 3
+        }
+      }
+    }
+  },
+  "panels": {
+    "controls": {
+      "source": "b9d82239987f371d93001a1cac3d8bad4348407a215ef8526d714563c371bca5",
+      "cases": 6,
+      "models": {
+        "koboldcpp/Qwen4-35B-A3B": {
+          "alone": {
+            "attempts": 6,
+            "pass": 2,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 4,
+            "error": 0,
+            "model_completions": 6,
+            "tokens": 626,
+            "missing_usage": 0,
+            "p95_seconds": 21.687,
+            "median_seconds": 12.34
+          },
+          "tools": {
+            "attempts": 6,
+            "pass": 6,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 11,
+            "tokens": 20540,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "verified": {
+            "attempts": 6,
+            "pass": 5,
+            "withheld": 1,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 11,
+            "tokens": 20540,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "full": {
+            "attempts": 6,
+            "pass": 6,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 11,
+            "tokens": 20540,
+            "missing_usage": 0,
+            "p95_seconds": 29.83,
+            "median_seconds": 17.98
+          }
+        },
+        "koboldcpp/Llama-3.2-3B-Instruct": {
+          "alone": {
+            "attempts": 6,
+            "pass": 1,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 4,
+            "error": 0,
+            "model_completions": 6,
+            "tokens": 462,
+            "missing_usage": 0,
+            "p95_seconds": 12.969,
+            "median_seconds": 8.71
+          },
+          "tools": {
+            "attempts": 6,
+            "pass": 2,
+            "withheld": 0,
+            "unsupported": 3,
+            "incomplete": 1,
+            "error": 0,
+            "model_completions": 6,
+            "tokens": 3863,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "verified": {
+            "attempts": 6,
+            "pass": 0,
+            "withheld": 6,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 6,
+            "tokens": 3863,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "full": {
+            "attempts": 6,
+            "pass": 6,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 6,
+            "tokens": 3863,
+            "missing_usage": 0,
+            "p95_seconds": 13.83,
+            "median_seconds": 9.88
+          }
+        },
+        "koboldcpp/Qwen3-8B": {
+          "alone": {
+            "attempts": 6,
+            "pass": 0,
+            "withheld": 0,
+            "unsupported": 4,
+            "incomplete": 2,
+            "error": 0,
+            "model_completions": 6,
+            "tokens": 519,
+            "missing_usage": 0,
+            "p95_seconds": 67.172,
+            "median_seconds": 25.91
+          },
+          "tools": {
+            "attempts": 6,
+            "pass": 4,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 0,
+            "error": 1,
+            "model_completions": 10,
+            "tokens": 17168,
+            "missing_usage": 1,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "verified": {
+            "attempts": 6,
+            "pass": 3,
+            "withheld": 1,
+            "unsupported": 1,
+            "incomplete": 0,
+            "error": 1,
+            "model_completions": 10,
+            "tokens": 17168,
+            "missing_usage": 1,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "full": {
+            "attempts": 6,
+            "pass": 4,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 0,
+            "error": 1,
+            "model_completions": 10,
+            "tokens": 17168,
+            "missing_usage": 1,
+            "p95_seconds": 90.02,
+            "median_seconds": 26.36
+          }
+        }
+      },
+      "attempts": 18,
+      "totals": {
+        "alone": {
+          "pass": 3,
+          "unsupported": 5,
+          "incomplete": 10,
+          "withheld": 0,
+          "error": 0
+        },
+        "tools": {
+          "pass": 12,
+          "unsupported": 4,
+          "incomplete": 1,
+          "withheld": 0,
+          "error": 1
+        },
+        "verified": {
+          "pass": 8,
+          "unsupported": 1,
+          "incomplete": 0,
+          "withheld": 8,
+          "error": 1
+        },
+        "full": {
+          "pass": 16,
+          "unsupported": 1,
+          "incomplete": 0,
+          "withheld": 0,
+          "error": 1
+        }
+      },
+      "structured": 3,
+      "completions": 45,
+      "reported_tokens": 43178,
+      "missing_usage": 1,
+      "history_matches": 17,
+      "tool_use": {
+        "required": 15,
+        "native": 10,
+        "app_lookup": 5,
+        "covered": 14,
+        "covered_without_app": 9,
+        "clarifications": 3,
+        "clarifications_without_lookup": 3,
+        "errors": 1
+      },
+      "by_model_tool_use": {
+        "koboldcpp/Qwen4-35B-A3B": {
+          "required": 5,
+          "native": 5,
+          "app_lookup": 0,
+          "covered": 5,
+          "covered_without_app": 5,
+          "clarifications": 1,
+          "clarifications_without_lookup": 1,
+          "errors": 0
+        },
+        "koboldcpp/Llama-3.2-3B-Instruct": {
+          "required": 5,
+          "native": 0,
+          "app_lookup": 5,
+          "covered": 5,
+          "covered_without_app": 0,
+          "clarifications": 1,
+          "clarifications_without_lookup": 1,
+          "errors": 0
+        },
+        "koboldcpp/Qwen3-8B": {
+          "required": 5,
+          "native": 5,
+          "app_lookup": 0,
+          "covered": 4,
+          "covered_without_app": 4,
+          "clarifications": 1,
+          "clarifications_without_lookup": 1,
+          "errors": 1
+        }
+      },
+      "vs_rc4": {
+        "rc4_pass": 11,
+        "rc5_pass": 16,
+        "gained": 6,
+        "lost": 1,
+        "same_pass": 10,
+        "same_miss": 1,
+        "rc4_tool_use": {
+          "required": 15,
+          "native": 10,
+          "app_lookup": 1,
+          "covered": 7,
+          "covered_without_app": 6,
+          "clarifications": 3,
+          "clarifications_without_lookup": 3,
+          "errors": 2
+        },
+        "rc4_by_model_tool_use": {
+          "koboldcpp/Qwen4-35B-A3B": {
+            "required": 5,
+            "native": 5,
+            "app_lookup": 0,
+            "covered": 3,
+            "covered_without_app": 3,
+            "clarifications": 1,
+            "clarifications_without_lookup": 1,
+            "errors": 0
+          },
+          "koboldcpp/Llama-3.2-3B-Instruct": {
+            "required": 5,
+            "native": 0,
+            "app_lookup": 1,
+            "covered": 1,
+            "covered_without_app": 0,
+            "clarifications": 1,
+            "clarifications_without_lookup": 1,
+            "errors": 0
+          },
+          "koboldcpp/Qwen3-8B": {
+            "required": 5,
+            "native": 5,
+            "app_lookup": 0,
+            "covered": 3,
+            "covered_without_app": 3,
+            "clarifications": 1,
+            "clarifications_without_lookup": 1,
+            "errors": 2
+          }
+        },
+        "by_model": {
+          "koboldcpp/Qwen4-35B-A3B": {
+            "rc4_pass": 4,
+            "rc5_pass": 6,
+            "gained": 2,
+            "lost": 0,
+            "same_pass": 4,
+            "same_miss": 0
+          },
+          "koboldcpp/Llama-3.2-3B-Instruct": {
+            "rc4_pass": 3,
+            "rc5_pass": 6,
+            "gained": 3,
+            "lost": 0,
+            "same_pass": 3,
+            "same_miss": 0
+          },
+          "koboldcpp/Qwen3-8B": {
+            "rc4_pass": 4,
+            "rc5_pass": 4,
+            "gained": 1,
+            "lost": 1,
+            "same_pass": 3,
+            "same_miss": 1
+          }
+        }
+      }
+    },
+    "heldout": {
+      "source": "b9d82239987f371d93001a1cac3d8bad4348407a215ef8526d714563c371bca5",
+      "cases": 16,
+      "models": {
+        "koboldcpp/Qwen4-35B-A3B": {
+          "alone": {
+            "attempts": 16,
+            "pass": 3,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 12,
+            "error": 0,
+            "model_completions": 16,
+            "tokens": 1771,
+            "missing_usage": 0,
+            "p95_seconds": 25.39,
+            "median_seconds": 8.93
+          },
+          "tools": {
+            "attempts": 16,
+            "pass": 11,
+            "withheld": 0,
+            "unsupported": 4,
+            "incomplete": 1,
+            "error": 0,
+            "model_completions": 30,
+            "tokens": 56992,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "verified": {
+            "attempts": 16,
+            "pass": 10,
+            "withheld": 5,
+            "unsupported": 1,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 30,
+            "tokens": 56992,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "full": {
+            "attempts": 16,
+            "pass": 15,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 30,
+            "tokens": 56992,
+            "missing_usage": 0,
+            "p95_seconds": 41.44,
+            "median_seconds": 11.93
+          }
+        },
+        "koboldcpp/Llama-3.2-3B-Instruct": {
+          "alone": {
+            "attempts": 16,
+            "pass": 2,
+            "withheld": 0,
+            "unsupported": 2,
+            "incomplete": 12,
+            "error": 0,
+            "model_completions": 16,
+            "tokens": 1703,
+            "missing_usage": 0,
+            "p95_seconds": 14.14,
+            "median_seconds": 8.46
+          },
+          "tools": {
+            "attempts": 16,
+            "pass": 2,
+            "withheld": 0,
+            "unsupported": 3,
+            "incomplete": 11,
+            "error": 0,
+            "model_completions": 16,
+            "tokens": 10202,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "verified": {
+            "attempts": 16,
+            "pass": 0,
+            "withheld": 16,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 16,
+            "tokens": 10202,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "full": {
+            "attempts": 16,
+            "pass": 16,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 16,
+            "tokens": 10202,
+            "missing_usage": 0,
+            "p95_seconds": 16.52,
+            "median_seconds": 9.73
+          }
+        },
+        "koboldcpp/Qwen3-8B": {
+          "alone": {
+            "attempts": 16,
+            "pass": 0,
+            "withheld": 0,
+            "unsupported": 12,
+            "incomplete": 4,
+            "error": 0,
+            "model_completions": 16,
+            "tokens": 1329,
+            "missing_usage": 0,
+            "p95_seconds": 63.5,
+            "median_seconds": 20.07
+          },
+          "tools": {
+            "attempts": 16,
+            "pass": 14,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 1,
+            "error": 0,
+            "model_completions": 30,
+            "tokens": 55473,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "verified": {
+            "attempts": 16,
+            "pass": 13,
+            "withheld": 2,
+            "unsupported": 1,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 30,
+            "tokens": 55473,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "full": {
+            "attempts": 16,
+            "pass": 15,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 30,
+            "tokens": 55473,
+            "missing_usage": 0,
+            "p95_seconds": 89.12,
+            "median_seconds": 51.52
+          }
+        }
+      },
+      "attempts": 48,
+      "totals": {
+        "alone": {
+          "pass": 5,
+          "unsupported": 15,
+          "incomplete": 28,
+          "withheld": 0,
+          "error": 0
+        },
+        "tools": {
+          "pass": 27,
+          "unsupported": 8,
+          "incomplete": 13,
+          "withheld": 0,
+          "error": 0
+        },
+        "verified": {
+          "pass": 23,
+          "unsupported": 2,
+          "incomplete": 0,
+          "withheld": 23,
+          "error": 0
+        },
+        "full": {
+          "pass": 46,
+          "unsupported": 2,
+          "incomplete": 0,
+          "withheld": 0,
+          "error": 0
+        }
+      },
+      "structured": 7,
+      "completions": 124,
+      "reported_tokens": 127470,
+      "missing_usage": 0,
+      "history_matches": 48,
+      "tool_use": {
+        "required": 42,
+        "native": 28,
+        "app_lookup": 15,
+        "covered": 42,
+        "covered_without_app": 27,
+        "clarifications": 6,
+        "clarifications_without_lookup": 6,
+        "errors": 0
+      },
+      "by_model_tool_use": {
+        "koboldcpp/Qwen4-35B-A3B": {
+          "required": 14,
+          "native": 14,
+          "app_lookup": 1,
+          "covered": 14,
+          "covered_without_app": 13,
+          "clarifications": 2,
+          "clarifications_without_lookup": 2,
+          "errors": 0
+        },
+        "koboldcpp/Llama-3.2-3B-Instruct": {
+          "required": 14,
+          "native": 0,
+          "app_lookup": 14,
+          "covered": 14,
+          "covered_without_app": 0,
+          "clarifications": 2,
+          "clarifications_without_lookup": 2,
+          "errors": 0
+        },
+        "koboldcpp/Qwen3-8B": {
+          "required": 14,
+          "native": 14,
+          "app_lookup": 0,
+          "covered": 14,
+          "covered_without_app": 14,
+          "clarifications": 2,
+          "clarifications_without_lookup": 2,
+          "errors": 0
+        }
+      },
+      "vs_rc4": {
+        "rc4_pass": 28,
+        "rc5_pass": 46,
+        "gained": 19,
+        "lost": 1,
+        "same_pass": 27,
+        "same_miss": 1,
+        "rc4_tool_use": {
+          "required": 42,
+          "native": 28,
+          "app_lookup": 0,
+          "covered": 28,
+          "covered_without_app": 28,
+          "clarifications": 6,
+          "clarifications_without_lookup": 6,
+          "errors": 0
+        },
+        "rc4_by_model_tool_use": {
+          "koboldcpp/Qwen4-35B-A3B": {
+            "required": 14,
+            "native": 14,
+            "app_lookup": 0,
+            "covered": 14,
+            "covered_without_app": 14,
+            "clarifications": 2,
+            "clarifications_without_lookup": 2,
+            "errors": 0
+          },
+          "koboldcpp/Llama-3.2-3B-Instruct": {
+            "required": 14,
+            "native": 0,
+            "app_lookup": 0,
+            "covered": 0,
+            "covered_without_app": 0,
+            "clarifications": 2,
+            "clarifications_without_lookup": 2,
+            "errors": 0
+          },
+          "koboldcpp/Qwen3-8B": {
+            "required": 14,
+            "native": 14,
+            "app_lookup": 0,
+            "covered": 14,
+            "covered_without_app": 14,
+            "clarifications": 2,
+            "clarifications_without_lookup": 2,
+            "errors": 0
+          }
+        },
+        "by_model": {
+          "koboldcpp/Qwen4-35B-A3B": {
+            "rc4_pass": 14,
+            "rc5_pass": 15,
+            "gained": 2,
+            "lost": 1,
+            "same_pass": 13,
+            "same_miss": 0
+          },
+          "koboldcpp/Llama-3.2-3B-Instruct": {
+            "rc4_pass": 2,
+            "rc5_pass": 16,
+            "gained": 14,
+            "lost": 0,
+            "same_pass": 2,
+            "same_miss": 0
+          },
+          "koboldcpp/Qwen3-8B": {
+            "rc4_pass": 12,
+            "rc5_pass": 15,
+            "gained": 3,
+            "lost": 0,
+            "same_pass": 12,
+            "same_miss": 1
+          }
+        }
+      }
+    },
+    "recheck": {
+      "source": "b9d82239987f371d93001a1cac3d8bad4348407a215ef8526d714563c371bca5",
+      "cases": 3,
+      "models": {
+        "koboldcpp/Qwen4-35B-A3B": {
+          "alone": {
+            "attempts": 3,
+            "pass": 1,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 2,
+            "error": 0,
+            "model_completions": 3,
+            "tokens": 334,
+            "missing_usage": 0,
+            "p95_seconds": 20.312,
+            "median_seconds": 18.78
+          },
+          "tools": {
+            "attempts": 3,
+            "pass": 3,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 5,
+            "tokens": 8578,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "verified": {
+            "attempts": 3,
+            "pass": 2,
+            "withheld": 1,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 5,
+            "tokens": 8578,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "full": {
+            "attempts": 3,
+            "pass": 3,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 5,
+            "tokens": 8578,
+            "missing_usage": 0,
+            "p95_seconds": 13.33,
+            "median_seconds": 12.84
+          }
+        },
+        "koboldcpp/Llama-3.2-3B-Instruct": {
+          "alone": {
+            "attempts": 3,
+            "pass": 1,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 1,
+            "error": 0,
+            "model_completions": 3,
+            "tokens": 208,
+            "missing_usage": 0,
+            "p95_seconds": 9.703,
+            "median_seconds": 8.53
+          },
+          "tools": {
+            "attempts": 3,
+            "pass": 1,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 1,
+            "error": 0,
+            "model_completions": 3,
+            "tokens": 1902,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "verified": {
+            "attempts": 3,
+            "pass": 0,
+            "withheld": 3,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 3,
+            "tokens": 1902,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "full": {
+            "attempts": 3,
+            "pass": 3,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 3,
+            "tokens": 1902,
+            "missing_usage": 0,
+            "p95_seconds": 11.06,
+            "median_seconds": 9.11
+          }
+        },
+        "koboldcpp/Qwen3-8B": {
+          "alone": {
+            "attempts": 3,
+            "pass": 0,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 2,
+            "error": 0,
+            "model_completions": 3,
+            "tokens": 276,
+            "missing_usage": 0,
+            "p95_seconds": 39.75,
+            "median_seconds": 16.84
+          },
+          "tools": {
+            "attempts": 3,
+            "pass": 2,
+            "withheld": 0,
+            "unsupported": 1,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 5,
+            "tokens": 8428,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "verified": {
+            "attempts": 3,
+            "pass": 1,
+            "withheld": 2,
+            "unsupported": 0,
+            "incomplete": 0,
+            "error": 0,
+            "model_completions": 5,
+            "tokens": 8428,
+            "missing_usage": 0,
+            "p95_seconds": null,
+            "median_seconds": null
+          },
+          "full": {
+            "attempts": 3,
+            "pass": 2,
+            "withheld": 0,
+            "unsupported": 0,
+            "incomplete": 1,
+            "error": 0,
+            "model_completions": 5,
+            "tokens": 8428,
+            "missing_usage": 0,
+            "p95_seconds": 48.02,
+            "median_seconds": 32.36
+          }
+        }
+      },
+      "attempts": 9,
+      "totals": {
+        "alone": {
+          "pass": 2,
+          "unsupported": 2,
+          "incomplete": 5,
+          "withheld": 0,
+          "error": 0
+        },
+        "tools": {
+          "pass": 6,
+          "unsupported": 2,
+          "incomplete": 1,
+          "withheld": 0,
+          "error": 0
+        },
+        "verified": {
+          "pass": 3,
+          "unsupported": 0,
+          "incomplete": 0,
+          "withheld": 6,
+          "error": 0
+        },
+        "full": {
+          "pass": 8,
+          "unsupported": 0,
+          "incomplete": 1,
+          "withheld": 0,
+          "error": 0
+        }
+      },
+      "structured": 1,
+      "completions": 22,
+      "reported_tokens": 19726,
+      "missing_usage": 0,
+      "history_matches": 9,
+      "tool_use": {
+        "required": 6,
+        "native": 4,
+        "app_lookup": 2,
+        "covered": 6,
+        "covered_without_app": 4,
+        "clarifications": 3,
+        "clarifications_without_lookup": 3,
+        "errors": 0
+      },
+      "by_model_tool_use": {
+        "koboldcpp/Qwen4-35B-A3B": {
+          "required": 2,
+          "native": 2,
+          "app_lookup": 0,
+          "covered": 2,
+          "covered_without_app": 2,
+          "clarifications": 1,
+          "clarifications_without_lookup": 1,
+          "errors": 0
+        },
+        "koboldcpp/Llama-3.2-3B-Instruct": {
+          "required": 2,
+          "native": 0,
+          "app_lookup": 2,
+          "covered": 2,
+          "covered_without_app": 0,
+          "clarifications": 1,
+          "clarifications_without_lookup": 1,
+          "errors": 0
+        },
+        "koboldcpp/Qwen3-8B": {
+          "required": 2,
+          "native": 2,
+          "app_lookup": 0,
+          "covered": 2,
+          "covered_without_app": 2,
+          "clarifications": 1,
+          "clarifications_without_lookup": 1,
+          "errors": 0
+        }
+      },
+      "vs_rc4": {
+        "rc4_pass": 7,
+        "rc5_pass": 8,
+        "gained": 1,
+        "lost": 0,
+        "same_pass": 7,
+        "same_miss": 1,
+        "rc4_tool_use": {
+          "required": 6,
+          "native": 4,
+          "app_lookup": 3,
+          "covered": 5,
+          "covered_without_app": 2,
+          "clarifications": 3,
+          "clarifications_without_lookup": 3,
+          "errors": 0
+        },
+        "rc4_by_model_tool_use": {
+          "koboldcpp/Qwen4-35B-A3B": {
+            "required": 2,
+            "native": 2,
+            "app_lookup": 2,
+            "covered": 2,
+            "covered_without_app": 0,
+            "clarifications": 1,
+            "clarifications_without_lookup": 1,
+            "errors": 0
+          },
+          "koboldcpp/Llama-3.2-3B-Instruct": {
+            "required": 2,
+            "native": 0,
+            "app_lookup": 1,
+            "covered": 1,
+            "covered_without_app": 0,
+            "clarifications": 1,
+            "clarifications_without_lookup": 1,
+            "errors": 0
+          },
+          "koboldcpp/Qwen3-8B": {
+            "required": 2,
+            "native": 2,
+            "app_lookup": 0,
+            "covered": 2,
+            "covered_without_app": 2,
+            "clarifications": 1,
+            "clarifications_without_lookup": 1,
+            "errors": 0
+          }
+        },
+        "by_model": {
+          "koboldcpp/Qwen4-35B-A3B": {
+            "rc4_pass": 3,
+            "rc5_pass": 3,
+            "gained": 0,
+            "lost": 0,
+            "same_pass": 3,
+            "same_miss": 0
+          },
+          "koboldcpp/Llama-3.2-3B-Instruct": {
+            "rc4_pass": 2,
+            "rc5_pass": 3,
+            "gained": 1,
+            "lost": 0,
+            "same_pass": 2,
+            "same_miss": 0
+          },
+          "koboldcpp/Qwen3-8B": {
+            "rc4_pass": 2,
+            "rc5_pass": 2,
+            "gained": 0,
+            "lost": 0,
+            "same_pass": 2,
+            "same_miss": 1
+          }
+        }
+      }
+    }
+  },
+  "evidence_sha256": "52f540002f2fb6bff1712fae5c4acfff9efcb5121fb3ccc2403e1b856cfe9c70"
+}

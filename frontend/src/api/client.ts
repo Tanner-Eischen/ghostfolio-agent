@@ -105,7 +105,7 @@ export interface AnswerDetails {
   draft_verification_passed?: boolean | null;
   evidence_refs?: Array<{ source: string; result_index: number; field: string; unit: string }>;
   execution?: {
-    events?: Array<{ kind: string; name: string; ms: number; status: string }>;
+    events?: Array<{ kind: string; name: string; ms: number; status: string; origin?: "model" | "app" }>;
     model_calls: number;
     missing_usage: number;
     input_tokens: number;

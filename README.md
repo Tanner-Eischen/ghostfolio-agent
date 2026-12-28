@@ -2,11 +2,11 @@
 
 Ask questions about your Ghostfolio accounts and holdings. The model chooses tools, the app checks the numbers against the latest records, and the chat shows what passed. Try the recorded example where the model guessed **one MSFT share** and a fresh lookup returned **three**.
 
-[Follow one answer](https://tanner-eischen.github.io/assets/downloads/ghostfolio-agent-lab.html) · [Compare three models](https://tanner-eischen.github.io/assets/downloads/ghostfolio-agent-lab.html#models) · [Read the RC4 evaluation](docs/evaluations/rc4/REPORT.md) · [Installation checks](docs/INSTALL_CHECK.md)
+[Follow one answer](https://tanner-eischen.github.io/assets/downloads/ghostfolio-agent-lab.html) · [Compare three models](https://tanner-eischen.github.io/assets/downloads/ghostfolio-agent-lab.html#models) · [Read the RC5 evaluation](docs/evaluations/rc5/REPORT.md) · [Installation checks](docs/INSTALL_CHECK.md)
 
 ## Try it in Docker
 
-1. [Download RC4 (ZIP)](https://tanner-eischen.github.io/assets/downloads/ghostfolio-agent-0.2.0-rc.4.zip) and extract it, or [download the main branch](https://github.com/Tanner-Eischen/ghostfolio-agent/archive/refs/heads/main.zip). The upstream Ghostfolio submodule is optional.
+1. [Download RC5 (ZIP)](https://tanner-eischen.github.io/assets/downloads/ghostfolio-agent-0.2.0-rc.5.zip) and extract it, or [download the main branch](https://github.com/Tanner-Eischen/ghostfolio-agent/archive/refs/heads/main.zip). The upstream Ghostfolio submodule is optional.
 2. Start Docker with **Compose 2.24 or later**. Open a terminal in the extracted folder containing `docker-compose.yml`.
 3. Run one command.
 
@@ -48,11 +48,19 @@ Choose **Verify connection**. The backend authenticates afresh, checks the portf
 - **Owner sign-in unavailable** — check the token length and server restart. The private API, including `/docs` and `/openapi.json`, requires an `Authorization: Bearer …` header. For example, with the token exported in the shell, use `curl -H "Authorization: Bearer $API_ACCESS_TOKEN" http://localhost:8000/openapi.json` and import the response into your API client. Opening a protected URL in a new tab alone does not set the header.
 - **Unexpected amounts** — check the selected account, date, currency and cash treatment in Ghostfolio. The assistant separates investments and cash from net worth. Missing evidence can result in a partial answer. Important amounts still need independent review.
 
-## Inside RC4
+## What changed in RC5
+
+A model once put `MSFT` on one line and `7.5 shares` on the next. The checker rejected both that answer and a second, correct answer for 19 shares. It now checks adjacent ticker and quantity lines against a unique holding in the requested account. [Replay the original cases](https://tanner-eischen.github.io/assets/downloads/ghostfolio-agent-lab.html?panel=heldout&case=split#models). The regression test also swaps the portfolios and requires both mismatches to fail.
+
+For a clear balance, quantity, return or quote request, the app offers the relevant evidence tool first. If the model skips it, the app can make a single independent read from the original question. It checks the result and labels who made the call. [Compare a missing quote across three models](https://tanner-eischen.github.io/assets/downloads/ghostfolio-agent-lab.html?panel=controls&case=partial#models).
+
+On the same 75 synthetic trials, the final answer matched the key **70/75** times in RC5 and **46/75** in RC4. The app obtained correctly scoped evidence in 62 of 63 lookup requests. The model supplied that evidence without an app retry in 40. These are repeated regression cases. [See failures, model-specific results and methodology](docs/evaluations/rc5/REPORT.md).
+
+## Evidence and observability
 
 - A typed `report_facts` submission binds a number to an observation, field, currency or unit and, where relevant, a symbol, account and period. The server renders validated fields. Models that reply in prose still use the existing verifier.
 - The chat records actual model, tool and verification timings, token usage across calls, and evidence references for structured answers. See [data handling, limits, monitoring and rollback](docs/OPERATIONS.md).
-- The [new comparison](docs/evaluations/rc4/REPORT.md) covers six controls and 16 held-out synthetic questions per model. Compare the same question with no tools, access to tools, the first verification decision and the final answer. The latter three stages share the same generation. The earlier 240-attempt score below belongs to RC3.
+- The [RC4 baseline](docs/evaluations/rc4/REPORT.md) used six controls, 16 originally held-out synthetic questions and three repeated controls per model. Compare the same question with no tools, access to tools, the first verification decision and the final answer. The latter three stages share the same generation. The earlier 240-attempt score below belongs to RC3.
 
 ## Earlier RC3 study
 
