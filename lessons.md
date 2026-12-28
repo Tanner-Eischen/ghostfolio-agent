@@ -462,3 +462,24 @@ This keeps the file lean while preserving institutional knowledge.
 - Preserve v1 outputs and record regrading as a separate no-new-inference artifact. Apply revised criteria equally to both arms and never describe a rubric correction as a model improvement.
 - The final repeated development run passed 24/24 per arm on the corrected harness; zero observed success-rate difference is reported candidly. All 138 accepted completions reported zero cost and no BYOK. Full backend validation passed 745 tests with six environment-dependent skips.
 - Reserved validation then passed 8/8 per arm without additional tuning. Combined final evidence is 64 trials and 185 accepted completions, all reporting zero cost/non-BYOK; the recorded output scan found no credential value.
+
+## 2026-12-28: Diagnose saved agent failures
+
+**Summary**
+- Added the project Skill `/diagnose-agent-failure` and the offline command `python -m evals.diagnose_failures`. Start with the summary, then filter by panel, case, model and repeat. Use `--detail` only with synthetic records.
+- The Git exception covers only this Skill's instructions. Other Claude files remain local.
+
+**Why**
+- One RC4 reply claimed a lookup without a tool event. In RC5 the app independently fetched data in all 21 Llama trials requiring a read. A final pass alone says little about model tool use.
+
+**What worked and what did not**
+- Reuse the original graders, tool coverage check and review labels. Keep diagnostic retries separate. For the MSFT recheck, naming the holding explicitly cleared the grounding check but the extra value still missed the one-number key.
+
+**Assumptions and edge cases**
+- Support the archived release studies and matching synthetic comparison panels. Rechecks repeat case IDs. Match the panel, model, case, repeat, prompt and fixture context before comparing. Report conflicting evidence and avoid attributing a cause when the trace is incomplete.
+
+**Verification**
+- Replayed 630 primary attempts across RC2 through RC5 without new provider calls. Ran `python -m pytest tests/test_evals/test_diagnose_failures.py -q --no-cov` and Ruff. Checked the MSFT result against both the recorded holding and a changed value.
+
+**Optional follow-up**
+- Keep a separate measure of answer brevity if the evaluation contract changes. Preserve the published scores.

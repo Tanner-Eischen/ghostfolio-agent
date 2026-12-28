@@ -131,6 +131,14 @@ secrets.json
 
 # Claude Code / AI tools
 .claude/
+# Track this project skill only. Keep settings, other skills and local state private.
+!/.claude/
+/.claude/*
+!/.claude/skills/
+/.claude/skills/*
+!/.claude/skills/diagnose-agent-failure/
+/.claude/skills/diagnose-agent-failure/*
+!/.claude/skills/diagnose-agent-failure/SKILL.md
 .cursor/
 .ai_completion/
 
